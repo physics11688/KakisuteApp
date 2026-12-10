@@ -137,9 +137,9 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b,_:=assets.ReadFile("web/index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
- if name=="app.js"||name=="completion.js"||name=="editor-tools.js"||name=="error-help.js"{w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)
+ if name=="app.js"||name=="completion.js"||name=="history.js"||name=="line-commands.js"||name=="editor-tools.js"||name=="error-help.js"{w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)
 }
 func openBrowser(url string)error{
  var cmd *exec.Cmd
@@ -168,7 +168,7 @@ func runApp(foreground bool) (result error) {
  stopped:=make(chan error,1)
  go func(){stopped<-srv.Serve(l)}()
  go a.life.monitor(ctx,cancel)
- if e=openBrowser(url);e!=nil{cancel()}
+ if os.Getenv("KAKISUTE_NO_BROWSER")!="1"{if e=openBrowser(url);e!=nil{cancel()}}
  var serverErr error
  select {
  case <-ctx.Done():

@@ -155,3 +155,5 @@ html[data-theme="ocean"]{
 .app-brand{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.app-brand img{display:block;flex:none}
 
 #theme{max-width:132px}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--signature);outline-offset:2px}
+
+#cut,#comment{white-space:nowrap}

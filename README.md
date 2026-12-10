@@ -1,7 +1,7 @@
 <div align="center">
   <img src="web/icon.svg" width="112" height="112" alt="Kakisute">
 
-  # 書き捨て.app
+  <h1>書き捨て.app</h1>
 
   **書いて、試して、理解する。**
 
@@ -35,8 +35,8 @@
 PowerShell で実行します。
 
 ```powershell
-git clone -b go-rewrite https://github.com/physics11688/Kakisute.git
-cd Kakisute
+git clone https://github.com/physics11688/KakisuteApp.git
+cd KakisuteApp
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
@@ -45,15 +45,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ### macOS / Linux
 
 ```bash
-git clone -b go-rewrite https://github.com/physics11688/Kakisute.git
-cd Kakisute
+git clone https://github.com/physics11688/KakisuteApp.git
+cd KakisuteApp
 ./install.sh
 ```
 
 `kakisute` で起動します。PATH に登録されていない場合は `~/.local/bin/kakisute` を実行してください（XDG_BIN_HOME を設定している場合はそのディレクトリ）。
-
-> [!NOTE]
-> 非公開リポジトリの場合、clone には GitHub の認証が必要です。
 
 ## 使い方
 
@@ -86,12 +83,20 @@ Electron・大型GUIフレームワーク・常駐LSPは使いません。実行
 
 | 操作 | キー |
 | :-- | :-- |
+| カット（未選択時は現在行） | Ctrl / Cmd + X |
+| 行コメントの切り替え | Ctrl / Cmd + / |
+| 元に戻す | Ctrl / Cmd + Z |
+| やり直す | Ctrl + Y / Ctrl・Cmd + Shift + Z |
 | 実行 | Ctrl / Cmd + Shift + Enter |
 | 行まで実行 | Ctrl / Cmd + Shift + Space |
 | 補完 | Ctrl / Cmd + Space |
 | 候補を選択・確定 | ↑ ↓ / Tab / Enter |
 | 整形 | Shift + Alt + F |
 | 出力文を挿入 | Ctrl / Cmd + P |
+
+ツールバーの「カット」「コメント」ボタンでも同じ操作ができます。何も選択せずにカットすると、現在行全体をクリップボードへ移動します。コメント切り替えは現在行または選択範囲の行に対して、Pythonでは `#`、C・Java・Goでは `//` を使用します。複数行の操作も1回のUndoで戻せます。
+
+編集履歴は言語ごとに保持されます。括弧補完、整形、貼り付け、コード補完と自動include/importも元に戻せます。最大150操作、変更差分は言語ごとに約2 MiB相当の文字データを上限とし、古い履歴から破棄します。再起動・再読み込み後は下書きのみ復元され、Undo履歴は復元されません。
 
 ブラウザや OS のショートカット設定によって一部の操作が競合する場合があります。
 

@@ -24,8 +24,30 @@ function syncScroll(){$("highlight").scrollTop=src.scrollTop;$("highlight").scro
 function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=lang.toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
 function remember(){drafts[lang]=src.value;clearTimeout(saving);saving=setTimeout(save,400)}
 function save(){drafts[lang]=src.value;const snapshot={lang,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
-function switchLang(next,text){hideCompletion();hint.hidden=true;drafts[lang]=src.value;lang=next;src.value=text??drafts[next]??templates[next]??"";for(const b of document.querySelectorAll("[data-lang]"))b.classList.toggle("active",b.dataset.lang===lang);$("interactive").disabled=lang!=="py";src.focus();src.setSelectionRange(src.value.length,src.value.length);highlight();remember();globalThis.KakisuteTools?.schedule()}
-function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){src.focus();src.setSelectionRange(start,end);if(!document.execCommand("insertText",false,text)){src.setRangeText(text,start,end,"end");src.dispatchEvent(new Event("input"))}src.setSelectionRange(start+caret,start+caret);highlight();remember()}
+function switchLang(next,text){
+ hideCompletion();hint.hidden=true;nativeBefore=null;
+ if(historyReady){
+  const old=activeHistory();old?.sync(editorState());old?.breakGroup();
+ }
+ drafts[lang]=src.value;lang=next;
+ const baseline=drafts[next]??templates[next]??"";
+ let h=activeHistory();
+ if(!h){h=newHistory(baseline);histories.set(next,h)}
+ if(text!==undefined&&text!==h.current.text){
+  h.record({text,start:text.length,end:text.length,direction:"none"},h.current,"command");
+ }
+ restoreEditorState(h.current);
+ for(const b of document.querySelectorAll("[data-lang]"))b.classList.toggle("active",b.dataset.lang===lang);
+ $("interactive").disabled=lang!=="py";highlight();remember();globalThis.KakisuteTools?.schedule();historyButtons();
+}
+function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
+ return trackEdit(()=>{
+  src.focus();src.setRangeText(text,start,end,"end");
+  src.setSelectionRange(start+caret,start+caret);
+  src.dispatchEvent(new Event("input",{bubbles:true}));
+  highlight();remember();
+ });
+}
 function applyTheme(value){
  const theme=["dark","light","ocean"].includes(value)?value:"dark";
  document.documentElement.dataset.theme=theme;$("theme").value=theme;
@@ -77,7 +99,7 @@ async function readSource(file){
 }
 async function loadFile(file){try{await load(await readSource(file),file.name)}catch(e){message("ファイルの文字コードを判定できません: "+e.message)}}
 async function load(text,name=""){try{const next=await api("detect",{code:text,name,lang});switchLang(next,text)}catch(e){message(e.message)}}
-function printSnippet(){const t={py:"print()",c:'printf("\\n");',java:"System.out.println();",go:"fmt.Println()"}[lang];replace(t,src.selectionStart,src.selectionEnd,t.indexOf("(")+1);if(lang==="go")addGoImport("fmt")}
+function printSnippet(){return trackEdit(()=>{const t={py:"print()",c:'printf("\\n");',java:"System.out.println();",go:"fmt.Println()"}[lang];replace(t,src.selectionStart,src.selectionEnd,t.indexOf("(")+1);if(lang==="go")addGoImport("fmt")})}
 const engine=globalThis.KakisuteCompletion;
 const popup=$("suggest"),hint=$("signature");
 let completion=null,selected=0,suggestionTimer,accepting=false,signatureCache=null;
@@ -129,6 +151,7 @@ function addGoImport(path){
 }
 function acceptCompletion(index=selected){
  if(!completion||composing)return;
+ return trackEdit(()=>{
  const {start,end,rows}=completion,row=rows[index];
  if(!row)return;
  const existing=src.value.slice(end).match(/^\s*\(/);
@@ -150,6 +173,7 @@ function acceptCompletion(index=selected){
  }
  if(lang==="go"&&row.detail&&row.call&&src.value.slice(0,src.selectionStart).includes("."))addGoImport(row.detail);
  position();updateSignature();
+ });
 }
 function complete(force=true){
  clearTimeout(suggestionTimer);
@@ -186,6 +210,139 @@ $("clear").onclick=()=>{if(src.value!==templates[lang]&&!confirm("現在のコ�
 $("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
 for(const b of document.querySelectorAll("[data-lang]"))b.onclick=()=>switchLang(b.dataset.lang);
 document.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
+
+// The browser's native undo stack cannot reliably include our programmatic
+// edits. Track ordinary input and editor commands in one per-language history.
+const {History}=globalThis.KakisuteHistory;
+const histories=new Map();
+let historyReady=false,historyDepth=0,historyBefore=null,nativeBefore=null,compositionBefore=null,restoringHistory=false;
+function editorState(){return {text:src.value,start:src.selectionStart,end:src.selectionEnd,direction:src.selectionDirection}}
+function newHistory(text){return new History({text,start:text.length,end:text.length,direction:"none"})}
+function activeHistory(){return histories.get(lang)}
+function historyButtons(){
+ const h=activeHistory();
+ $("undo").disabled=!historyReady||composing||!h?.canUndo;
+ $("redo").disabled=!historyReady||composing||!h?.canRedo;
+}
+function breakHistoryGroup(){activeHistory()?.breakGroup()}
+function trackEdit(fn){
+ if(!historyReady||restoringHistory)return fn();
+ const outer=historyDepth===0;
+ if(outer){historyBefore=editorState();breakHistoryGroup();nativeBefore=null}
+ historyDepth++;
+ try{return fn()}finally{
+  historyDepth--;
+  if(outer){activeHistory()?.record(editorState(),historyBefore,"command");historyBefore=null;historyButtons()}
+ }
+}
+function restoreEditorState(s){
+ src.value=s.text;src.focus();src.setSelectionRange(s.start,s.end,s.direction||"none");
+}
+function undoRedo(redo=false){
+ if(!historyReady||composing||historyDepth)return;
+ const h=activeHistory(),s=redo?h?.redo(editorState()):h?.undo(editorState());
+ if(!s)return;
+ nativeBefore=null;hideCompletion();hint.hidden=true;
+ restoringHistory=true;
+ try{restoreEditorState(s);src.dispatchEvent(new Event("input",{bubbles:true}))}
+ finally{restoringHistory=false}
+ historyButtons();updateSignature();
+}
+src.addEventListener("beforeinput",e=>{
+ if(!historyReady||restoringHistory||historyDepth||composing||e.isComposing)return;
+ if(e.inputType==="historyUndo"||e.inputType==="historyRedo"){
+  if(e.cancelable){e.preventDefault();undoRedo(e.inputType==="historyRedo")}
+  else nativeBefore={state:editorState(),kind:e.inputType};
+  return;
+ }
+ nativeBefore={state:editorState(),kind:e.inputType||""};
+});
+src.addEventListener("input",e=>{
+ if(!historyReady||restoringHistory||historyDepth||composing||e.isComposing)return;
+ const pending=nativeBefore;nativeBefore=null;
+ if(pending?.kind==="historyUndo"||pending?.kind==="historyRedo"){
+  restoringHistory=true;
+  try{restoreEditorState(pending.state)}finally{restoringHistory=false}
+  undoRedo(pending.kind==="historyRedo");return;
+ }
+ activeHistory()?.record(editorState(),pending?.state,pending?.kind||e.inputType||"");
+ historyButtons();
+});
+src.addEventListener("compositionstart",()=>{
+ if(!historyReady)return;
+ breakHistoryGroup();nativeBefore=null;compositionBefore=editorState();historyButtons();
+});
+src.addEventListener("compositionend",()=>{
+ if(!historyReady)return;
+ const before=compositionBefore;compositionBefore=null;nativeBefore=null;
+ activeHistory()?.record(editorState(),before||undefined,"composition");
+ historyButtons();
+});
+src.addEventListener("pointerdown",breakHistoryGroup);
+src.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown"].includes(e.key))breakHistoryGroup();
+ if(e.isComposing||composing||e.keyCode===229||e.altKey||!(e.ctrlKey||e.metaKey))return;
+ const k=e.key.toLowerCase();
+ if(k==="z"||k==="y"&&!e.shiftKey){e.preventDefault();e.stopPropagation();undoRedo(k==="y"||e.shiftKey)}
+});
+$("undo").onclick=()=>undoRedo();
+$("redo").onclick=()=>undoRedo(true);
+for(const id of ["undo","redo"]){$(id).addEventListener("mousedown",e=>e.preventDefault())}
+
+
+// Native clipboard events keep clipboard access within the user's action.
+// When a range is selected, leave the ordinary browser cut behavior intact.
+src.addEventListener("cut",e=>{
+ if(!historyReady||composing||src.selectionStart!==src.selectionEnd||!e.clipboardData)return;
+ const edit=globalThis.KakisuteLineCommands.cutLine(src.value,src.selectionStart);
+ if(edit.start===edit.end&&src.value==="")return;
+ try{e.clipboardData.setData("text/plain",edit.clipboard)}catch{return}
+ e.preventDefault();hideCompletion();hint.hidden=true;
+ replace("",edit.start,edit.end,edit.caret-edit.start);
+});
+async function cutFromToolbar(){
+ if(!historyReady||composing)return;
+ const before=editorState(),language=lang;
+ const edit=before.start!==before.end
+  ?{start:before.start,end:before.end,caret:before.start,clipboard:before.text.slice(before.start,before.end)}
+  :globalThis.KakisuteLineCommands.cutLine(before.text,before.start);
+ if(before.text==="")return;
+ try{
+  await navigator.clipboard.writeText(edit.clipboard);
+ }catch(e){
+  message("クリップボードに書き込めません。Ctrl / Cmd + X を試してください。");return;
+ }
+ // A permission prompt or asynchronous clipboard write must not delete
+ // different text if the user edits or changes languages meanwhile.
+ if(lang!==language||src.value!==before.text||src.selectionStart!==before.start||src.selectionEnd!==before.end){
+  message("クリップボードにコピーしました。編集中の内容が変わったためカットは中止しました。");return;
+ }
+ hideCompletion();hint.hidden=true;
+ replace("",edit.start,edit.end,edit.caret-edit.start);
+}
+for(const id of ["cut","comment"]){
+ $(id).addEventListener("mousedown",e=>e.preventDefault());
+}
+$("cut").onclick=cutFromToolbar;
+$("comment").onclick=()=>toggleLineComment();
+function toggleLineComment(){
+ if(!historyReady||composing)return;
+ const edit=globalThis.KakisuteLineCommands.toggleComment(src.value,src.selectionStart,src.selectionEnd,lang,src.selectionDirection);
+ if(!edit)return;
+ hideCompletion();hint.hidden=true;
+ trackEdit(()=>{
+  replace(edit.text,edit.start,edit.end);
+  src.setSelectionRange(edit.selectionStart,edit.selectionEnd,edit.direction);
+ });
+ position();updateSignature();
+}
+src.addEventListener("keydown",e=>{
+ if(e.isComposing||composing||e.keyCode===229||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey))return;
+ if(e.key==="/"||e.code==="Slash"){
+  e.preventDefault();e.stopPropagation();toggleLineComment();
+ }
+});
+
 // Keep a live stream to the local app. It survives ordinary background-tab
 // timer throttling; the server exits after the last stream disconnects.
 let liveController=null,liveRetry=null,pageLeaving=false,initialized=false;
@@ -227,4 +384,4 @@ window.addEventListener("pagehide",()=>{
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;src.value=drafts[lang]??templates[lang];switchLang(lang,src.value);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();

@@ -1,3 +1,3 @@
-module github.com/physics11688/Kakisute
+module github.com/physics11688/KakisuteApp
 
 go 1.23

@@ -1,7 +1,7 @@
 name: Go
 on:
   push:
-    branches: [go-rewrite]
+    branches: [main]
   pull_request:
     branches: [main]
 jobs:
@@ -23,6 +23,10 @@ jobs:
       - run: go test -run "^$" -bench "^BenchmarkQuickGoCheck$" -benchmem
       - run: node tools/make-icon.cjs
       - run: git diff --exit-code -- web/icon.svg web/icon.ico icon_windows_amd64.syso icon_windows_386.syso icon_windows_arm64.syso
+      - run: node --check web/history.js
+      - run: node --test tests/history.test.cjs
+      - run: node --check web/line-commands.js
+      - run: node --test tests/line-commands.test.cjs
       - run: node --check web/app.js
 
       - run: node --check web/completion.js
@@ -60,3 +64,16 @@ jobs:
           .\install.ps1 -InstallDir $dir -NoPath -NoShortcut
           .\install.ps1 -Uninstall -InstallDir $dir -NoPath -NoShortcut
           if (Test-Path (Join-Path $dir 'Kakisute.exe')) { throw 'Uninstall failed' }
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go build -o kakisute-ui-test .
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/editor.browser.cjs
