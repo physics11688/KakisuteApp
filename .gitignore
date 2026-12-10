@@ -1,0 +1,5 @@
+# Go build artifacts
+/kakisute
+/kakisute.exe
+/Kakisute.exe
+*.test

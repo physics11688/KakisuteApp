@@ -1,0 +1,62 @@
+name: Go
+on:
+  push:
+    branches: [go-rewrite]
+  pull_request:
+    branches: [main]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -run "^$" -bench "^BenchmarkQuickGoCheck$" -benchmem
+      - run: node tools/make-icon.cjs
+      - run: git diff --exit-code -- web/icon.svg web/icon.ico icon_windows_amd64.syso icon_windows_386.syso icon_windows_arm64.syso
+      - run: node --check web/app.js
+
+      - run: node --check web/completion.js
+      - run: node --test tests/completion.test.cjs
+      - run: node --check web/editor-tools.js
+      - run: node --check web/error-help.js
+      - run: node --test tests/error-help.test.cjs
+
+      - name: Test Unix installer
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          sh -n install.sh
+          ./install.sh --bin-dir "$RUNNER_TEMP/kakisute-install"
+          test -x "$RUNNER_TEMP/kakisute-install/kakisute"
+          bytes=$(wc -c < "$RUNNER_TEMP/kakisute-install/kakisute" | tr -d " ")
+          echo "Installed binary: $bytes bytes"
+          test "$bytes" -le 10000000
+          ./install.sh --bin-dir "$RUNNER_TEMP/kakisute-install"
+          ./install.sh --uninstall --bin-dir "$RUNNER_TEMP/kakisute-install"
+          test ! -e "$RUNNER_TEMP/kakisute-install/kakisute"
+      - name: Test Windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'kakisute-install'
+          .\install.ps1 -InstallDir $dir -NoPath -NoShortcut
+          if (-not (Test-Path (Join-Path $dir 'Kakisute.exe'))) { throw 'Installation failed' }
+          $exe = [IO.File]::ReadAllBytes((Join-Path $dir 'Kakisute.exe'))
+          Write-Host "Installed binary: $($exe.Length) bytes"
+          if ($exe.Length -gt 10000000) { throw "Binary size exceeds 10 MB budget" }
+          $pe = [BitConverter]::ToInt32($exe, 0x3c)
+          $subsystem = [BitConverter]::ToUInt16($exe, $pe + 24 + 68)
+          if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem, got $subsystem" }
+          .\install.ps1 -InstallDir $dir -NoPath -NoShortcut
+          .\install.ps1 -Uninstall -InstallDir $dir -NoPath -NoShortcut
+          if (Test-Path (Join-Path $dir 'Kakisute.exe')) { throw 'Uninstall failed' }

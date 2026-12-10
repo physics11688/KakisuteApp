@@ -1,0 +1,370 @@
+"use strict";
+// Small, offline completion engine. No execution of user code.
+(function(root){
+const table=(rows,kind="関数")=>rows.trim().split("\n").filter(Boolean).map(row=>{
+ const [name,signature="",description="",detail=""]=row.trim().split("|");
+ return {name,signature,description,detail,kind,call:!!signature&&signature.includes("(")};
+});
+const py=table(`print|print(*objects, sep=' ', end='\\n')|値を表示する
+input|input(prompt='')|標準入力から1行読む
+range|range(start, stop, step=1)|整数の範囲
+len|len(obj)|要素数
+int|int(x=0, base=10)|整数へ変換
+float|float(x=0)|浮動小数点数へ変換
+str|str(obj='')|文字列へ変換
+list|list(iterable=())|リストを作る
+dict|dict(**kwargs)|辞書を作る
+set|set(iterable=())|集合を作る
+tuple|tuple(iterable=())|タプルを作る
+enumerate|enumerate(iterable, start=0)|番号と要素の組
+zip|zip(*iterables)|複数の反復可能オブジェクトをまとめる
+sorted|sorted(iterable, key=None, reverse=False)|並べ替えたリスト
+sum|sum(iterable, start=0)|合計
+min|min(iterable, key=None)|最小値
+max|max(iterable, key=None)|最大値
+abs|abs(x)|絶対値
+round|round(number, ndigits=None)|丸める
+pow|pow(base, exp, mod=None)|累乗
+open|open(file, mode='r', encoding=None)|ファイルを開く
+map|map(function, iterable, ...)|関数を適用
+filter|filter(function, iterable)|条件で抽出
+isinstance|isinstance(obj, classinfo)|型を判定
+type|type(obj)|型を取得
+help|help(obj)|ヘルプを表示`);
+const c=table(`printf|int printf(const char *format, ...)|書式付き出力|stdio.h
+scanf|int scanf(const char *format, ...)|書式付き入力|stdio.h
+puts|int puts(const char *s)|文字列と改行を出力|stdio.h
+putchar|int putchar(int c)|1文字出力|stdio.h
+getchar|int getchar(void)|1文字入力|stdio.h
+fgets|char *fgets(char *s, int n, FILE *stream)|1行読み込む|stdio.h
+fopen|FILE *fopen(const char *filename, const char *mode)|ファイルを開く|stdio.h
+fclose|int fclose(FILE *stream)|ファイルを閉じる|stdio.h
+fprintf|int fprintf(FILE *stream, const char *format, ...)|ファイルへ書式付き出力|stdio.h
+sprintf|int sprintf(char *s, const char *format, ...)|文字列へ書式付き出力|stdio.h
+snprintf|int snprintf(char *s, size_t n, const char *format, ...)|長さを制限して文字列へ出力|stdio.h
+sscanf|int sscanf(const char *s, const char *format, ...)|文字列を解析|stdio.h
+malloc|void *malloc(size_t size)|メモリ確保|stdlib.h
+calloc|void *calloc(size_t n, size_t size)|ゼロ初期化してメモリ確保|stdlib.h
+realloc|void *realloc(void *ptr, size_t size)|メモリ再確保|stdlib.h
+free|void free(void *ptr)|メモリ解放|stdlib.h
+atoi|int atoi(const char *s)|整数へ変換|stdlib.h
+strtol|long strtol(const char *s, char **end, int base)|整数へ変換|stdlib.h
+rand|int rand(void)|擬似乱数|stdlib.h
+srand|void srand(unsigned int seed)|乱数の種|stdlib.h
+abs|int abs(int x)|絶対値|stdlib.h
+exit|void exit(int status)|プログラムを終了|stdlib.h
+strlen|size_t strlen(const char *s)|文字列のバイト数|string.h
+strcmp|int strcmp(const char *s1, const char *s2)|文字列比較|string.h
+strcpy|char *strcpy(char *dest, const char *src)|文字列コピー|string.h
+strcat|char *strcat(char *dest, const char *src)|文字列連結|string.h
+memcpy|void *memcpy(void *dest, const void *src, size_t n)|メモリコピー|string.h
+memset|void *memset(void *s, int c, size_t n)|メモリを設定|string.h
+sqrt|double sqrt(double x)|平方根|math.h
+pow|double pow(double x, double y)|累乗|math.h
+sin|double sin(double x)|正弦（ラジアン）|math.h
+cos|double cos(double x)|余弦（ラジアン）|math.h
+tan|double tan(double x)|正接（ラジアン）|math.h
+exp|double exp(double x)|指数関数|math.h
+log|double log(double x)|自然対数|math.h
+log10|double log10(double x)|常用対数|math.h
+fabs|double fabs(double x)|絶対値|math.h
+floor|double floor(double x)|切り下げ|math.h
+ceil|double ceil(double x)|切り上げ|math.h
+time|time_t time(time_t *timer)|現在時刻|time.h
+clock|clock_t clock(void)|CPU使用時間|time.h
+isdigit|int isdigit(int c)|数字を判定|ctype.h
+isalpha|int isalpha(int c)|英字を判定|ctype.h`);
+const java=table(`String|||java.lang
+System|||java.lang
+Math|||java.lang
+Integer|||java.lang
+Double|||java.lang
+Scanner|||java.util
+ArrayList|||java.util
+HashMap|||java.util
+Arrays|||java.util
+List|||java.util
+Map|||java.util
+Random|||java.util`,"型");
+const members={
+ py:{
+ math:table(`sqrt|sqrt(x)|平方根
+sin|sin(x)|正弦（ラジアン）
+cos|cos(x)|余弦（ラジアン）
+tan|tan(x)|正接（ラジアン）
+atan2|atan2(y, x)|偏角
+log|log(x, base=e)|対数
+log10|log10(x)|常用対数
+exp|exp(x)|指数関数
+floor|floor(x)|切り下げ
+ceil|ceil(x)|切り上げ
+radians|radians(x)|度をラジアンへ
+degrees|degrees(x)|ラジアンを度へ
+pi||円周率
+e||自然対数の底`),
+ random:table(`random|random()|0以上1未満の乱数
+randint|randint(a, b)|両端を含む整数乱数
+choice|choice(seq)|要素を選ぶ
+shuffle|shuffle(x)|その場で並べ替え
+uniform|uniform(a, b)|一様乱数
+seed|seed(a=None)|乱数の種`),
+ os:table(`getcwd|getcwd()|現在の作業ディレクトリ
+listdir|listdir(path='.')|ディレクトリ一覧
+mkdir|mkdir(path)|ディレクトリを作る
+makedirs|makedirs(name, exist_ok=False)|親も含めて作成
+path||パス操作モジュール`),
+ "os.path":table(`join|join(path, *paths)|パスを連結
+exists|exists(path)|存在を確認
+basename|basename(path)|ファイル名
+dirname|dirname(path)|親ディレクトリ`),
+ sys:table(`argv||コマンドライン引数
+exit|exit(status=0)|終了
+version||Pythonバージョン
+path||モジュール検索パス`),
+ json:table(`loads|loads(s)|JSON文字列を解析
+dumps|dumps(obj, ensure_ascii=True, indent=None)|JSON文字列を生成
+load|load(fp)|JSONファイルを読む
+dump|dump(obj, fp)|JSONファイルへ書く`),
+ time:table(`sleep|sleep(seconds)|待機
+time|time()|UNIX時刻
+perf_counter|perf_counter()|経過時間の計測`),
+ list:table(`append|append(x)|末尾に追加
+extend|extend(iterable)|複数要素を追加
+insert|insert(i, x)|指定位置に挿入
+pop|pop(index=-1)|要素を取り出す
+remove|remove(x)|指定要素を削除
+sort|sort(key=None, reverse=False)|その場で並べ替え
+reverse|reverse()|順序を反転
+count|count(x)|出現回数
+index|index(x)|位置
+clear|clear()|全要素を削除
+copy|copy()|浅いコピー`),
+ dict:table(`get|get(key, default=None)|値を取得
+keys|keys()|キー一覧
+values|values()|値一覧
+items|items()|キーと値の組
+update|update(other)|更新
+pop|pop(key, default)|削除して取得
+setdefault|setdefault(key, default=None)|既定値の登録
+clear|clear()|全要素を削除`),
+ str:table(`split|split(sep=None, maxsplit=-1)|分割
+join|join(iterable)|文字列を連結
+replace|replace(old, new, count=-1)|置換
+strip|strip(chars=None)|両端の文字を除く
+find|find(sub, start=0, end=None)|部分文字列を検索
+startswith|startswith(prefix)|先頭一致
+endswith|endswith(suffix)|末尾一致
+lower|lower()|小文字へ
+upper|upper()|大文字へ
+format|format(*args, **kwargs)|書式化`)
+ },
+ java:{
+ System:table(`out||標準出力
+err||標準エラー出力
+in||標準入力
+currentTimeMillis|currentTimeMillis()|現在時刻（ミリ秒）
+nanoTime|nanoTime()|時間計測
+exit|exit(int status)|終了`),
+ "System.out":table(`println|println(Object x)|値と改行を出力
+print|print(Object x)|値を出力
+printf|printf(String format, Object... args)|書式付き出力`),
+ Math:table(`sqrt|sqrt(double a)|平方根
+pow|pow(double a, double b)|累乗
+sin|sin(double a)|正弦
+cos|cos(double a)|余弦
+tan|tan(double a)|正接
+abs|abs(double a)|絶対値
+max|max(double a, double b)|最大値
+min|min(double a, double b)|最小値
+random|random()|0以上1未満の乱数
+PI||円周率
+E||自然対数の底`),
+ String:table(`length|length()|UTF-16コード単位数
+charAt|charAt(int index)|指定位置の文字
+substring|substring(int beginIndex, int endIndex)|部分文字列
+equals|equals(Object other)|内容を比較
+split|split(String regex)|分割
+replace|replace(CharSequence target, CharSequence replacement)|置換
+contains|contains(CharSequence s)|部分文字列を含むか
+trim|trim()|両端の空白を除く
+toUpperCase|toUpperCase()|大文字へ
+toLowerCase|toLowerCase()|小文字へ`),
+ Scanner:table(`nextInt|nextInt()|整数入力
+nextDouble|nextDouble()|実数入力
+nextLine|nextLine()|1行入力
+next|next()|次のトークン
+hasNext|hasNext()|次の入力があるか
+close|close()|閉じる`),
+ ArrayList:table(`add|add(E e)|要素追加
+get|get(int index)|要素取得
+set|set(int index, E element)|要素更新
+remove|remove(int index)|要素削除
+size|size()|要素数
+clear|clear()|全削除
+contains|contains(Object o)|要素が含まれるか`),
+ Integer:table(`parseInt|parseInt(String s)|整数へ変換
+toString|toString(int i)|文字列へ変換`),
+ Double:table(`parseDouble|parseDouble(String s)|実数へ変換`),
+ Arrays:table(`sort|sort(int[] a)|配列をソート
+toString|toString(int[] a)|配列の文字列表現`)
+ }};
+members.java["System.err"]=members.java["System.out"];
+members.java.List=members.java.ArrayList;
+const goMembers={"fmt":[{"name":"Println","signature":"Println(a ...any) (n int, err error)","description":"値を表示し改行する","detail":"fmt","kind":"関数","call":true},{"name":"Print","signature":"Print(a ...any) (n int, err error)","description":"値を表示する","detail":"fmt","kind":"関数","call":true},{"name":"Printf","signature":"Printf(format string, a ...any) (n int, err error)","description":"書式付き出力","detail":"fmt","kind":"関数","call":true},{"name":"Sprintf","signature":"Sprintf(format string, a ...any) string","description":"書式付き文字列を作る","detail":"fmt","kind":"関数","call":true},{"name":"Scan","signature":"Scan(a ...any) (n int, err error)","description":"標準入力から値を読み取る","detail":"fmt","kind":"関数","call":true},{"name":"Scanln","signature":"Scanln(a ...any) (n int, err error)","description":"標準入力から値を読み取る","detail":"fmt","kind":"関数","call":true},{"name":"Scanf","signature":"Scanf(format string, a ...any) (n int, err error)","description":"書式に従って入力する","detail":"fmt","kind":"関数","call":true},{"name":"Errorf","signature":"Errorf(format string, a ...any) error","description":"エラー値を作る","detail":"fmt","kind":"関数","call":true}],"math":[{"name":"Sqrt","signature":"Sqrt(x float64) float64","description":"平方根","detail":"math","kind":"関数","call":true},{"name":"Pow","signature":"Pow(x, y float64) float64","description":"累乗","detail":"math","kind":"関数","call":true},{"name":"Sin","signature":"Sin(x float64) float64","description":"正弦（ラジアン）","detail":"math","kind":"関数","call":true},{"name":"Cos","signature":"Cos(x float64) float64","description":"余弦（ラジアン）","detail":"math","kind":"関数","call":true},{"name":"Tan","signature":"Tan(x float64) float64","description":"正接","detail":"math","kind":"関数","call":true},{"name":"Abs","signature":"Abs(x float64) float64","description":"絶対値","detail":"math","kind":"関数","call":true},{"name":"Floor","signature":"Floor(x float64) float64","description":"切り下げ","detail":"math","kind":"関数","call":true},{"name":"Ceil","signature":"Ceil(x float64) float64","description":"切り上げ","detail":"math","kind":"関数","call":true},{"name":"Round","signature":"Round(x float64) float64","description":"丸める","detail":"math","kind":"関数","call":true},{"name":"Log","signature":"Log(x float64) float64","description":"自然対数","detail":"math","kind":"関数","call":true},{"name":"Exp","signature":"Exp(x float64) float64","description":"指数関数","detail":"math","kind":"関数","call":true},{"name":"Pi","signature":"","description":"円周率","detail":"math","kind":"定数","call":false},{"name":"E","signature":"","description":"自然対数の底","detail":"math","kind":"定数","call":false}],"strings":[{"name":"Split","signature":"Split(s, sep string) []string","description":"文字列を分割","detail":"strings","kind":"関数","call":true},{"name":"Join","signature":"Join(elems []string, sep string) string","description":"文字列を連結","detail":"strings","kind":"関数","call":true},{"name":"Contains","signature":"Contains(s, substr string) bool","description":"部分文字列を含むか","detail":"strings","kind":"関数","call":true},{"name":"ReplaceAll","signature":"ReplaceAll(s, old, new string) string","description":"すべて置換","detail":"strings","kind":"関数","call":true},{"name":"TrimSpace","signature":"TrimSpace(s string) string","description":"前後の空白を除く","detail":"strings","kind":"関数","call":true},{"name":"ToUpper","signature":"ToUpper(s string) string","description":"大文字に変換","detail":"strings","kind":"関数","call":true},{"name":"ToLower","signature":"ToLower(s string) string","description":"小文字に変換","detail":"strings","kind":"関数","call":true},{"name":"HasPrefix","signature":"HasPrefix(s, prefix string) bool","description":"先頭一致","detail":"strings","kind":"関数","call":true},{"name":"Repeat","signature":"Repeat(s string, count int) string","description":"文字列を繰り返す","detail":"strings","kind":"関数","call":true},{"name":"Fields","signature":"Fields(s string) []string","description":"空白で分割","detail":"strings","kind":"関数","call":true}],"strconv":[{"name":"Atoi","signature":"Atoi(s string) (int, error)","description":"文字列を整数へ変換","detail":"strconv","kind":"関数","call":true},{"name":"Itoa","signature":"Itoa(i int) string","description":"整数を文字列へ変換","detail":"strconv","kind":"関数","call":true},{"name":"ParseFloat","signature":"ParseFloat(s string, bitSize int) (float64, error)","description":"文字列を実数へ変換","detail":"strconv","kind":"関数","call":true},{"name":"ParseInt","signature":"ParseInt(s string, base, bitSize int) (int64, error)","description":"文字列を整数へ変換","detail":"strconv","kind":"関数","call":true},{"name":"FormatFloat","signature":"FormatFloat(f float64, fmt byte, prec, bitSize int) string","description":"実数を文字列へ変換","detail":"strconv","kind":"関数","call":true}],"os":[{"name":"Args","signature":"","description":"コマンドライン引数","detail":"os","kind":"定数","call":false},{"name":"Stdin","signature":"","description":"標準入力","detail":"os","kind":"定数","call":false},{"name":"Stdout","signature":"","description":"標準出力","detail":"os","kind":"定数","call":false},{"name":"ReadFile","signature":"ReadFile(name string) ([]byte, error)","description":"ファイルを読む","detail":"os","kind":"関数","call":true},{"name":"WriteFile","signature":"WriteFile(name string, data []byte, perm FileMode) error","description":"ファイルへ書く","detail":"os","kind":"関数","call":true},{"name":"Open","signature":"Open(name string) (*File, error)","description":"ファイルを開く","detail":"os","kind":"関数","call":true},{"name":"Exit","signature":"Exit(code int)","description":"終了する","detail":"os","kind":"関数","call":true},{"name":"Getenv","signature":"Getenv(key string) string","description":"環境変数を読む","detail":"os","kind":"関数","call":true}],"time":[{"name":"Now","signature":"Now() Time","description":"現在時刻","detail":"time","kind":"関数","call":true},{"name":"Sleep","signature":"Sleep(d Duration)","description":"指定時間待つ","detail":"time","kind":"関数","call":true},{"name":"Since","signature":"Since(t Time) Duration","description":"経過時間","detail":"time","kind":"関数","call":true},{"name":"Second","signature":"","description":"1秒","detail":"time","kind":"定数","call":false},{"name":"Millisecond","signature":"","description":"1ミリ秒","detail":"time","kind":"定数","call":false},{"name":"Minute","signature":"","description":"1分","detail":"time","kind":"定数","call":false}],"rand":[{"name":"Intn","signature":"Intn(n int) int","description":"0以上n未満の整数乱数","detail":"math/rand","kind":"関数","call":true},{"name":"Float64","signature":"Float64() float64","description":"0以上1未満の実数乱数","detail":"math/rand","kind":"関数","call":true},{"name":"Shuffle","signature":"Shuffle(n int, swap func(i, j int))","description":"順序をランダム化","detail":"math/rand","kind":"関数","call":true}],"sort":[{"name":"Ints","signature":"Ints(x []int)","description":"整数スライスを昇順に並べ替える","detail":"sort","kind":"関数","call":true},{"name":"Strings","signature":"Strings(x []string)","description":"文字列を並べ替える","detail":"sort","kind":"関数","call":true},{"name":"Slice","signature":"Slice(x any, less func(i, j int) bool)","description":"指定条件で並べ替える","detail":"sort","kind":"関数","call":true}],"bufio":[{"name":"NewScanner","signature":"NewScanner(r io.Reader) *Scanner","description":"入力を行などに分けて読む","detail":"bufio","kind":"関数","call":true},{"name":"NewReader","signature":"NewReader(rd io.Reader) *Reader","description":"バッファ付き入力を作る","detail":"bufio","kind":"関数","call":true},{"name":"NewWriter","signature":"NewWriter(w io.Writer) *Writer","description":"バッファ付き出力を作る","detail":"bufio","kind":"関数","call":true}],"errors":[{"name":"New","signature":"New(text string) error","description":"エラーを作る","detail":"errors","kind":"関数","call":true},{"name":"Is","signature":"Is(err, target error) bool","description":"エラーが一致するか","detail":"errors","kind":"関数","call":true}],"json":[{"name":"Marshal","signature":"Marshal(v any) ([]byte, error)","description":"JSONへ変換","detail":"encoding/json","kind":"関数","call":true},{"name":"Unmarshal","signature":"Unmarshal(data []byte, v any) error","description":"JSONを読み取る","detail":"encoding/json","kind":"関数","call":true}],"utf8":[{"name":"RuneCountInString","signature":"RuneCountInString(s string) int","description":"文字（ルーン）の数を数える","detail":"unicode/utf8","kind":"関数","call":true},{"name":"ValidString","signature":"ValidString(s string) bool","description":"UTF-8として正しいか","detail":"unicode/utf8","kind":"関数","call":true}]};
+const goBuiltins=[{"name":"len","signature":"len(v) int","description":"長さ・要素数","kind":"組み込み関数","call":true},{"name":"cap","signature":"cap(v) int","description":"容量","kind":"組み込み関数","call":true},{"name":"append","signature":"append(slice, elems...)","description":"スライスに要素を追加","kind":"組み込み関数","call":true},{"name":"make","signature":"make(T, size) T","description":"スライス・マップ・チャネルを作る","kind":"組み込み関数","call":true},{"name":"new","signature":"new(T) *T","description":"値を確保しポインタを返す","kind":"組み込み関数","call":true},{"name":"copy","signature":"copy(dst, src) int","description":"スライスの要素をコピー","kind":"組み込み関数","call":true},{"name":"delete","signature":"delete(m, key)","description":"マップから削除","kind":"組み込み関数","call":true},{"name":"clear","signature":"clear(t)","description":"マップやスライスの要素を消去","kind":"組み込み関数","call":true},{"name":"close","signature":"close(ch)","description":"チャネルを閉じる","kind":"組み込み関数","call":true},{"name":"panic","signature":"panic(v any)","description":"異常終了を開始","kind":"組み込み関数","call":true},{"name":"recover","signature":"recover() any","description":"panicから回復","kind":"組み込み関数","call":true},{"name":"min","signature":"min(x, y, ...)","description":"最小値","kind":"組み込み関数","call":true},{"name":"max","signature":"max(x, y, ...)","description":"最大値","kind":"組み込み関数","call":true},{"name":"print","signature":"print(args...)","description":"簡易出力","kind":"組み込み関数","call":true},{"name":"println","signature":"println(args...)","description":"簡易出力と改行","kind":"組み込み関数","call":true}];
+members.go=goMembers;
+const goPaths={"fmt":"fmt","math":"math","strings":"strings","strconv":"strconv","os":"os","time":"time","rand":"math/rand","sort":"sort","bufio":"bufio","errors":"errors","json":"encoding/json","utf8":"unicode/utf8"};
+const idStart=/[\p{L}_$]/u,idPart=/[\p{L}\p{N}_$]/u;
+// Preserve indices, mask strings/comments, and flag a caret inside them.
+function lex(text,lang){
+ let masked=text.split(""),i=0,inside=false;
+ while(i<text.length){
+  const start=i, ch=text[i];
+  let close="",line=false,closed=false;
+  if((lang==="py"&&ch==="#")||(lang!=="py"&&text.startsWith("//",i))){line=true;i+=lang==="py"?1:2}
+  else if(lang!=="py"&&text.startsWith("/*",i)){close="*/";i+=2}
+  else if(lang==="go"&&ch==="\x60"){close=ch;i++}
+  else if(ch==="'"||ch==='"'){close=lang==="py"&&text.startsWith(ch.repeat(3),i)?ch.repeat(3):ch;i+=close.length}
+  else {i++;continue}
+  if(line){while(i<text.length&&text[i]!=="\n")i++;closed=i<text.length}
+  else {while(i<text.length){if(close!=="*/"&&close!=="\x60"&&text[i]==="\\"){i=Math.min(i+2,text.length);continue}if(text.startsWith(close,i)){i+=close.length;closed=true;break}if(close.length===1&&close!=="\x60"&&text[i]==="\n"){closed=true;break}i++}}
+  for(let j=start;j<i;j++)if(text[j]!=="\n")masked[j]=" ";
+  inside=i===text.length&&!closed;
+ }
+ return {masked:masked.join(""),inside};
+}
+function resolve(lang,chain,code){
+ const all=members[lang]||{};
+ if(Object.hasOwn(all,chain))return all[chain];
+ const first=chain.split(".")[0],tail=chain.slice(first.length);
+ if(lang==="py"){
+  for(const m of code.matchAll(/^\s*import\s+([\w.]+)\s+as\s+(\w+)/gm))if(m[2]===first&&Object.hasOwn(all,m[1]+tail))return all[m[1]+tail];
+  for(const m of code.matchAll(/^\s*([\p{L}_][\p{L}\p{N}_]*)\s*=\s*(.*)$/gmu)){
+   if(m[1]!==first||tail)continue;
+   const expr=m[2].trim(),type=/^(?:\[|list\s*\()/.test(expr)?"list":/^(?:\{|dict\s*\()/.test(expr)?"dict":/^(?:["']|str\s*\()/.test(expr)?"str":"";
+   if(type)return all[type];
+  }
+ }else if(lang==="go"){
+  for(const m of goImports(code)){
+   if(m.alias===first&&!tail){
+    const pkg=Object.keys(goPaths).find(k=>goPaths[k]===m.path);
+    if(pkg)return goMembers[pkg];
+   }
+  }
+ }else if(lang==="java"){
+  for(const m of code.matchAll(/\b(String|Scanner|ArrayList|List)\s*(?:<[^>]+>)?\s+([\p{L}_$][\p{L}\p{N}_$]*)/gu))if(m[2]===first&&!tail)return all[m[1]];
+ }
+ return [];
+}
+let globalCache=null;
+function globals(lang,code,keywords){
+ const key=(keywords||[]).join(" ");
+ if(globalCache?.lang===lang&&globalCache.code===code&&globalCache.key===key)return globalCache.rows;
+ const result=new Map();
+ for(const name of keywords||[])result.set(name,{name,kind:"キーワード",signature:""});
+ for(const row of (lang==="py"?py:lang==="c"?c:lang==="go"?goBuiltins:java))result.set(row.name,row);
+ if(lang==="py"){
+  for(const name of Object.keys(members.py).filter(x=>!x.includes(".")&&!["list","dict","str"].includes(x)))if(!result.has(name))result.set(name,{name,kind:"モジュール"});
+  for(const m of code.matchAll(/^\s*from\s+([\w.]+)\s+import\s+([^\n#]+)/gm))for(const part of m[2].split(",")){
+   const p=part.trim().split(/\s+as\s+/),item=(Object.hasOwn(members.py,m[1])?members.py[m[1]]:[]).find(x=>x.name===p[0]);if(item)result.set(p[1]||p[0],{...item,name:p[1]||p[0]});
+  }
+ }
+ if(lang==="go"){
+  for(const [name,path] of Object.entries(goPaths))result.set(name,{name,kind:"パッケージ",detail:path});
+  for(const m of goImports(code))if(m.alias&&!result.has(m.alias))result.set(m.alias,{name:m.alias,kind:"パッケージ",detail:m.path});
+ }
+ const masked=lex(code,lang).masked;
+ if(lang==="go")for(const m of masked.matchAll(/\bfunc\s+([\p{L}_][\p{L}\p{N}_]*)\s*(\([^)\n]*\))\s*([^{\n]*)\{/gu)){
+  if(m[1]!=="main")result.set(m[1],{name:m[1],signature:m[1]+m[2]+(m[3].trim()?" "+m[3].trim():""),description:"編集中の関数",kind:"関数",call:true});
+ }
+ for(const m of masked.matchAll(lang==="py"?/\bdef\s+([\p{L}_][\p{L}\p{N}_]*)\s*(\([^)\n]*\))/gu:/\b([\p{L}_$][\p{L}\p{N}_$]*)\s*(\([^)\n]*\))\s*\{/gu)){
+  if(!["if","for","while","switch","catch","with","main"].includes(m[1])&&!(lang==="go"&&result.get(m[1])?.call))result.set(m[1],{name:m[1],signature:m[1]+m[2],description:"編集中の関数",kind:"関数",call:true});
+ }
+ for(const m of masked.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu))if(!result.has(m[0]))result.set(m[0],{name:m[0],kind:"識別子"});
+ const rows=[...result.values()];globalCache={lang,code,key,rows};return rows;
+}
+function complete(lang,code,caret,keywords=[],force=false){
+ const prefix=code.slice(0,caret),state=lex(prefix,lang);
+ if(state.inside)return null;
+ let start=caret,end=caret;
+ while(start>0&&idPart.test(code[start-1]))start--;
+ while(end<code.length&&idPart.test(code[end]))end++;
+ const word=code.slice(start,caret);
+ const chain=prefix.slice(0,start).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\.$/u)?.[1];
+ if(!chain&&(!word||!idStart.test(word[0]))&&!force)return null;
+ if(!chain&&!force&&word.length<2)return null;
+ const pool=chain?resolve(lang,chain,code):globals(lang,code,keywords);
+ const rows=pool.filter(x=>x.name.startsWith(word)&&(force||x.name!==word)).sort((a,b)=>Number(!a.signature)-Number(!b.signature)||a.name.localeCompare(b.name)).slice(0,30);
+ return rows.length?{start,end,rows}:null;
+}
+function signature(lang,code,caret,keywords=[]){
+ const pre=lex(code.slice(0,caret),lang).masked,stack=[];
+ for(let i=0;i<pre.length;i++){
+  const ch=pre[i];
+  if("([{".includes(ch))stack.push({ch,i,arg:0});
+  else if(")]}".includes(ch)){if(stack.length&&"([{".indexOf(stack.at(-1).ch)===")]}".indexOf(ch))stack.pop()}
+  else if(ch===","&&stack.at(-1)?.ch==="(")stack.at(-1).arg++;
+ }
+ for(let i=stack.length-1;i>=0;i--){
+  const x=stack[i];if(x.ch!=="(")continue;
+  const m=pre.slice(0,x.i).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\s*$/u);
+  if(!m)continue;
+  const parts=m[1].split("."),name=parts.pop(),pool=parts.length?resolve(lang,parts.join("."),code):globals(lang,code,keywords);
+  const row=pool.find(r=>r.name===name&&r.signature);
+  if(row)return {...row,arg:x.arg};
+ }
+ return null;
+}
+function lookup(lang,code,caret,keywords=[]){
+ const masked=lex(code,lang).masked;
+ let a=caret,b=caret;
+ while(a>0&&idPart.test(masked[a-1]))a--;
+ while(b<masked.length&&idPart.test(masked[b]))b++;
+ if(a===b)return null;
+ const name=masked.slice(a,b),chain=masked.slice(0,a).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\.$/u)?.[1];
+ const pool=chain?resolve(lang,chain,code):globals(lang,code,keywords);
+ const row=pool.find(x=>x.name===name&&x.signature);
+ return row?{...row,start:a,end:b}:null;
+}
+function missingHeader(code,header){
+ if(!header||!c.some(x=>x.detail===header))return null;
+ const re=/^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"].*$/gm;
+ const masked=lex(code,"c").masked;
+ let last=0,depth=0;
+ for(const line of code.matchAll(/^.*$/gm)){
+  const m=masked.slice(line.index,line.index+line[0].length).trim();
+  if(/^#\s*(if|ifdef|ifndef)\b/.test(m))depth++;
+  else if(/^#\s*endif\b/.test(m))depth=Math.max(0,depth-1);
+  if(depth===0&&/^#\s*include\b/.test(m)){
+   re.lastIndex=0;const inc=re.exec(line[0]);
+   if(inc){if(inc[1]===header)return null;last=line.index+line[0].length;if(code[last]==="\n")last++}
+  }
+ }
+ return {offset:last,text:(last&&code[last-1]!=="\n"?"\n":"")+"#include <"+header+">\n"};
+}
+function goImports(code){
+ const masked=lex(code,"go").masked,rows=[];
+ const add=(line,offset)=>{
+  const m=line.match(/^\s*(?:import\s+)?(?:(\w+|[._])\s+)?"([^"\r\n]+)"/);
+  if(m)rows.push({alias:m[1]||m[2].split("/").at(-1),path:m[2],offset});
+ };
+ for(const m of masked.matchAll(/^[ \t]*import\b[ \t]*(\()?([^\n]*)/gm)){
+  if(m[1]){
+   const open=m.index+m[0].indexOf("("),end=masked.indexOf(")",open+1);
+   if(end<0)continue;
+   let at=open+1;
+   for(const line of code.slice(at,end).split("\n")){add(line,at);at+=line.length+1}
+  }else add(code.slice(m.index,m.index+m[0].length),m.index);
+ }
+ return rows;
+}
+function missingGoImport(code,path){
+ if(!Object.values(goPaths).includes(path)||goImports(code).some(m=>m.path===path))return null;
+ const pkg=lex(code,"go").masked.match(/^[ \t]*package[ \t]+main\b[^\n]*/m);
+ if(!pkg)return null;
+ const offset=pkg.index+pkg[0].length;
+ return {offset,text:'\n\nimport "'+path+'"'};
+}
+const engine={complete,signature,lookup,missingHeader,missingGoImport};
+if(typeof module!=="undefined"&&module.exports)module.exports=engine;else root.KakisuteCompletion=engine;
+})(globalThis);
