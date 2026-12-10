@@ -48,11 +48,11 @@ cargo test
 cargo build --release
 ~~~
 
-CIで3 OSのテスト・リリースビルド・バイナリ容量を記録します。
+通常CIではRustのみをビルドし、3 OSのテスト・リリースビルド・バイナリ容量とLinuxの実ウィンドウ起動（Xvfb）を検査します。Linuxでは `libxkbcommon-x11-0`（X11のキーボード処理）も必要です。
 
 ### 性能比較
 
-Linuxの同一CIランナーでmainのGo版をリリースビルドし、Rust版との比較を3回実行します。Go版には新規Chromiumプロセス全体を含め、起動時間・RSS・PSS・待機時CPU使用率の中央値を記録します。結果は Actions のサマリーと `comparison-linux` アーティファクト（benchmark.json）で確認できます。
+性能比較専用の手動ワークフロー（Optional Go vs Rust benchmark）を `rust-rewrite` で実行した場合だけ、Linuxの同一CIランナーにmainのGo版を一時取得してリリースビルドし、Rust版との比較を3回実行します。通常のRust CIやインストールにはGoを必要としません。Go版には新規Chromiumプロセス全体を含め、起動時間・RSS・PSS・待機時CPU使用率の中央値を記録します。結果は Actions のサマリーと `comparison-linux` アーティファクト（benchmark.json）で確認できます。
 
 起動時間は起動から初回UI配置とウィンドウ表示（Rust）、初期コード表示の確認（Go）までの概算です。Xvfb環境での結果であり、実機のハードウェア描画や既存ブラウザを再利用する場合とは異なります。機能も完全には同等でないため、Windows/macOSの実機性能と入力応答は別途検証が必要です。
 

@@ -16,11 +16,32 @@ jobs:
       - uses: actions/checkout@v4
       - name: Linux GUI dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libxext-dev libfontconfig1-dev fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libxext-dev libfontconfig1-dev fonts-noto-cjk xvfb xauth xdotool libgl1-mesa-dri
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
       - run: cargo build --release
+      - name: Native GUI startup smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          xvfb-run -a -s "-screen 0 1280x900x24" bash -eu -c '
+            ready=$(mktemp -d)
+            KAKISUTE_BENCH_READY="$ready/ready" XDG_CONFIG_HOME="$ready/config" ./target/release/KakisuteRust >"$ready/app.log" 2>&1 &
+            pid=$!
+            trap '\''kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat "$ready/app.log"; rm -rf "$ready"'\'' EXIT
+            for i in $(seq 1 150); do
+              kill -0 "$pid" 2>/dev/null || exit 1
+              if [ -f "$ready/ready" ] && xdotool search --onlyvisible --pid "$pid" --name Kakisute >/dev/null 2>&1; then
+                sleep 2
+                kill -0 "$pid"
+                exit 0
+              fi
+              sleep 0.2
+            done
+            echo "Native editor did not become ready" >&2
+            exit 1
+          '
       - name: Record executable size
         shell: bash
         run: |
@@ -36,42 +57,3 @@ jobs:
             target/release/KakisuteRust.exe
           if-no-files-found: error
 
-  compare:
-    runs-on: ubuntu-latest
-    needs: native
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: go-version
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.23.x'
-          cache: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install benchmark dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool libgl1-mesa-dri libgl1 libxkbcommon0 fonts-noto-cjk
-          python -m pip install psutil playwright
-          python -m playwright install --with-deps chromium
-      - uses: actions/download-artifact@v4
-        with:
-          name: KakisuteRust-Linux
-          path: native-bin
-      - name: Build Go release
-        working-directory: go-version
-        run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ../KakisuteGo .
-      - name: Compare GUI startup, memory and idle CPU
-        run: |
-          chmod +x native-bin/KakisuteRust
-          export GO_BENCH_COMMIT=$(git -C go-version rev-parse HEAD)
-          xvfb-run -a -s "-screen 0 1280x900x24" python tools/benchmark_linux.py --go ./KakisuteGo --rust native-bin/KakisuteRust --trials 3
-      - uses: actions/upload-artifact@v4
-        with:
-          name: comparison-linux
-          path: benchmark.json
-          if-no-files-found: error
