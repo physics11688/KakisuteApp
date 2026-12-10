@@ -62,3 +62,14 @@ test("unicode and multi-region diff round trips",()=>{
  assert.deepEqual(apply(before.text,e,false),after);
  assert.deepEqual(apply(after.text,e,true),before);
 });
+
+test("clear is an atomic reversible edit, even when larger than the history budget",()=>{
+ const before=state("日本語😀\n"+"a".repeat(1000),1,4,"backward"),after=state("print(1)\n");
+ const h=new History(before,150,40);
+ h.record(after,before,"clear");
+ assert.equal(h.canUndo,true);
+ assert.deepEqual(h.undo(),before);
+ assert.deepEqual(h.redo(),after);
+ h.record(after,after,"clear");
+ assert.deepEqual(h.undo(),before);
+});

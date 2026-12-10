@@ -44,7 +44,9 @@
    e.kind=kind;e.time=now;
    this.current={...after};this.past.push(e);this.units+=size(e);
    this.group=simple&&after.start===after.end;
-   while(this.past.length>this.maxEntries||this.units>this.maxUnits){
+   // Never discard the most recent clear itself, even for a very large draft.
+   // The normal history budget applies again on the next edit.
+   while(this.past.length>this.maxEntries||(this.units>this.maxUnits&&(kind!=="clear"||this.past.length>1))){
     this.units-=size(this.past.shift());
    }
    if(!this.past.length)this.group=false;

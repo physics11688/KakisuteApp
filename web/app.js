@@ -24,7 +24,7 @@ function syncScroll(){$("highlight").scrollTop=src.scrollTop;$("highlight").scro
 function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=lang.toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
 function remember(){drafts[lang]=src.value;clearTimeout(saving);saving=setTimeout(save,400)}
 function save(){drafts[lang]=src.value;const snapshot={lang,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
-function switchLang(next,text){
+function switchLang(next,text,kind="command"){
  hideCompletion();hint.hidden=true;nativeBefore=null;
  if(historyReady){
   const old=activeHistory();old?.sync(editorState());old?.breakGroup();
@@ -34,7 +34,7 @@ function switchLang(next,text){
  let h=activeHistory();
  if(!h){h=newHistory(baseline);histories.set(next,h)}
  if(text!==undefined&&text!==h.current.text){
-  h.record({text,start:text.length,end:text.length,direction:"none"},h.current,"command");
+  h.record({text,start:text.length,end:text.length,direction:"none"},h.current,kind);
  }
  restoreEditorState(h.current);
  for(const b of document.querySelectorAll("[data-lang]"))b.classList.toggle("active",b.dataset.lang===lang);
@@ -206,7 +206,7 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
 });
 $("run").onclick=()=>run();$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("open").onclick=()=>$("file").click();$("file").onchange=async()=>{const f=$("file").files[0];if(f){await loadFile(f);$("file").value=""}};
 document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)await loadFile(f)});
-$("clear").onclick=()=>{if(src.value!==templates[lang]&&!confirm("現在のコードを初期化しますか？"))return;switchLang(lang,templates[lang])};
+$("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
 $("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
 for(const b of document.querySelectorAll("[data-lang]"))b.onclick=()=>switchLang(b.dataset.lang);
 document.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});

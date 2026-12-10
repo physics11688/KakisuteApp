@@ -100,6 +100,24 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   assert.equal(await source.inputValue(),"print(1)\nprint(2)");
   await page.locator("#undo").click();
   assert.equal(await source.inputValue(),"# print(1)\n# print(2)");
+  // Clearing must not open a dialog and must be undoable in one action.
+  let dialogs=0;
+  page.on("dialog",async d=>{dialogs++;await d.dismiss()});
+  const preClear="# print(1)\n# print(2)";
+  await source.evaluate(el=>el.setSelectionRange(2,8,"backward"));
+  await page.locator("#clear").click();
+  assert.equal(dialogs,0);
+  assert.equal(await source.inputValue(),original);
+  assert.equal(await page.locator("#undo").isEnabled(),true);
+  await source.press("Control+z");
+  assert.equal(await source.inputValue(),preClear);
+  assert.deepEqual(await source.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]),[2,8,"backward"]);
+  await page.locator("#redo").click();
+  assert.equal(await source.inputValue(),original);
+  await page.locator("#clear").click();
+  await page.locator("#undo").click();
+  assert.equal(await source.inputValue(),preClear);
+  assert.equal(dialogs,0);
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();
