@@ -1,0 +1,37 @@
+name: Rust native
+on:
+  push:
+    branches: [rust-rewrite]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libxext-dev libfontconfig1-dev fonts-noto-cjk
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo build --release
+      - name: Record executable size
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then bin=target/release/KakisuteRust.exe; else bin=target/release/KakisuteRust; fi
+          bytes=$(wc -c < "$bin")
+          echo "Rust executable: $bytes bytes"
+          echo "Rust executable: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KakisuteRust-${{ runner.os }}
+          path: |
+            target/release/KakisuteRust
+            target/release/KakisuteRust.exe
+          if-no-files-found: error

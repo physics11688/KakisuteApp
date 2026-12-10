@@ -1,130 +1,51 @@
-<div align="center">
-  <img src="web/icon.svg" width="112" height="112" alt="Kakisute">
+# 書き捨て.app — Rust native experimental branch
 
-  <h1>書き捨て.app</h1>
+**書いて、試して、理解する。**
 
-  **書いて、試して、理解する。**
+このブランチは、Go版（main）を残したまま検証するネイティブGUI移植版です。ブラウザ、HTML/JavaScript、ローカルHTTPサーバー、WebViewは使いません。egui/eframe（OpenGLバックエンド）で直接ウィンドウを描画します。
 
-  プログラミングを初めて学ぶ人のための、軽量コードエディタ。
+## ビルドと起動
 
-  ![Go](https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white)
-  ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-475569)
-  ![Languages](https://img.shields.io/badge/Languages-Python%20%7C%20C%20%7C%20Java%20%7C%20Go-168b78)
+Rust stable と Cargo を [rustup](https://rustup.rs/) でインストールします。WindowsはMSVCのC++ Build Tools、LinuxはOpenGL、X11/Wayland関連の開発ライブラリが必要です。Linuxで日本語が表示されない場合は Noto Sans CJK をインストールしてください。
 
-  [インストール](#インストール) · [使い方](#使い方) · [機能](#主な機能) · [更新・削除](#更新削除)
+~~~powershell
+git clone -b rust-rewrite https://github.com/physics11688/KakisuteApp.git
+cd KakisuteApp
+cargo build --release
+.\target\release\KakisuteRust.exe
+~~~
 
-</div>
+macOS/Linux:
 
----
+~~~sh
+cargo build --release
+./target/release/KakisuteRust
+~~~
+
+Windowsではrelease版がターミナルを開きません。通常のウィンドウを閉じて終了します。Go版と同じ場所にインストールしないため実行ファイル名を KakisuteRust としています。
 
 ## インストール
 
-**Git と Go 1.23 以上**を用意してください。管理者権限は不要です。
+Windows: PowerShellで `.\install.ps1`。Linux/macOS: `./install.sh`。Rust版は別名・別設定で保存され、Go版と共存できます。各インストーラーにアンインストールオプションがあります。
 
-| 実行したい言語 | 必要な処理系 |
-| :-- | :-- |
-| Python | [Python 3](https://www.python.org/downloads/) |
-| C | GCC または Clang |
-| Java | JDK 11 以上 |
-| Go | [Go 1.23 以上](https://go.dev/dl/) |
+## 実装済み（CI・実機検証前）
 
-使う言語の処理系だけを追加すれば大丈夫です。Kakisute 自体は Go でビルドします。
+- Python / C / Java / Go、言語ごとの下書き、3テーマ・文字サイズの保存
+- ネイティブテキスト編集、行番号、簡易シンタックスハイライト
+- Ctrl/Cmd+Z・Redo、選択範囲または行のカット、Ctrl/Cmd+/ のコメント切り替え、ボタン操作
+- Ctrl/Cmd+Space の辞書型補完、ファイルのドロップ・パス指定、VS Code連携
+- バックグラウンド実行・停止、標準入力、Python対話、コマンドライン引数
+- 明示的なコンパイラ検査、日本語の基本的なエラー・警告説明と原文
 
-### Windows
+## 未移植・要検証
 
-PowerShell で実行します。
+Go版と同等ではありません。入力中の診断・波線、ホバーと詳細な補完、行までの実行、整形、自動括弧補完・インデント、Cのinclude/Goのimport自動挿入、細かな警告抑制は今後の課題です。IMEの実機動作、OSフォント、クリップボード、子プロセスの終了、性能はOSごとに検証が必要です。実行コードはサンドボックス化されません。信頼できるコードのみ実行してください。
 
-```powershell
-git clone https://github.com/physics11688/KakisuteApp.git
-cd KakisuteApp
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-```
+## テスト
 
-スタートメニューの **Kakisute** から起動できます。または新しい PowerShell で `kakisute` と入力してください。
+~~~sh
+cargo test
+cargo build --release
+~~~
 
-### macOS / Linux
-
-```bash
-git clone https://github.com/physics11688/KakisuteApp.git
-cd KakisuteApp
-./install.sh
-```
-
-`kakisute` で起動します。PATH に登録されていない場合は `~/.local/bin/kakisute` を実行してください（XDG_BIN_HOME を設定している場合はそのディレクトリ）。
-
-## 使い方
-
-1. 起動すると既定のブラウザにエディタが開きます。
-2. Python・C・Java・Go から言語を選び、コードを書きます。
-3. **実行** を押します。入力が必要なときは実行結果の下にある入力欄を使います。
-4. エラーや警告が出たときは、日本語解説を読んで修正します。
-
-**終了はブラウザのタブを閉じるだけです。** 実行中のプログラムも停止します。再読み込みのために約5秒の猶予を設けており、別のKakisuteタブが開いている間は終了しません。Windowsのインストール版はターミナルを表示しません。macOS / Linuxは起動後に端末へ制御を戻します。
-
-## 軽量設計
-
-Electron・大型GUIフレームワーク・常駐LSPは使いません。実行結果はコード実行中だけ更新し、Goの編集時は内蔵の構文解析（importなしの場合は型検査も）を使用します。完全なGo診断は診断欄を開くと実行し、実行時にもコンパイルとvetを行います。インストーラーはデバッグ情報を除去してビルドします。
-
-## 主な機能
-
-| 編集 | 実行・学習 |
-| :-- | :-- |
-| シンタックスハイライト・行番号 | 4言語のコンパイル・実行 |
-| コード補完・引数ヒント | 標準入力・コマンドライン引数 |
-| 自動インデント・括弧補完 | 指定行までの実行・停止 |
-| 日本語IME・コード整形 | エラー・警告の日本語解説 |
-| 関数のホバー説明 | 赤・黄色の波線による診断 |
-| Cのinclude・Goのimport補完 | 言語別の下書き保存・VS Code連携 |
-| ダーク・ライト・オーシャンの3テーマ | テーマと文字サイズの自動保存 |
-
-**エラーと警告は英語原文も残します。** 自分で原因を読み取り、修正する力を身につけるための設計です。
-
-### キーボードショートカット
-
-| 操作 | キー |
-| :-- | :-- |
-| カット（未選択時は現在行） | Ctrl / Cmd + X |
-| 行コメントの切り替え | Ctrl / Cmd + / |
-| 元に戻す | Ctrl / Cmd + Z |
-| やり直す | Ctrl + Y / Ctrl・Cmd + Shift + Z |
-| 実行 | Ctrl / Cmd + Shift + Enter |
-| 行まで実行 | Ctrl / Cmd + Shift + Space |
-| 補完 | Ctrl / Cmd + Space |
-| 候補を選択・確定 | ↑ ↓ / Tab / Enter |
-| 整形 | Shift + Alt + F |
-| 出力文を挿入 | Ctrl / Cmd + P |
-
-ツールバーの「カット」「コメント」ボタンでも同じ操作ができます。何も選択せずにカットすると、現在行全体をクリップボードへ移動します。コメント切り替えは現在行または選択範囲の行に対して、Pythonでは `#`、C・Java・Goでは `//` を使用します。複数行の操作も1回のUndoで戻せます。
-
-編集履歴は言語ごとに保持されます。括弧補完、整形、貼り付け、コード補完と自動include/importも元に戻せます。最大150操作、変更差分は言語ごとに約2 MiB相当の文字データを上限とし、古い履歴から破棄します。再起動・再読み込み後は下書きのみ復元され、Undo履歴は復元されません。
-
-ブラウザや OS のショートカット設定によって一部の操作が競合する場合があります。
-
-## 更新・削除
-
-更新するときは、Kakisute を終了してからソースのディレクトリで `git pull` を実行し、同じインストーラーを再実行します。
-
-| | Windows (PowerShell) | macOS / Linux |
-| :-- | :-- | :-- |
-| 更新 | `git pull` → `.\install.ps1` | `git pull` → `./install.sh` |
-| 削除 | `.\install.ps1 -Uninstall` | `./install.sh --uninstall` |
-
-更新・削除でも下書きと設定は保持されます。PowerShell の実行ポリシーでブロックされた場合は、インストール時と同じ `powershell -NoProfile -ExecutionPolicy Bypass -File` を使用してください。
-
-## 詳細
-
-- [設定・診断・制限事項](docs/usage.md)
-- [開発・テスト](#開発テスト)
-
-Kakisute はローカルで動作します。GUI は実行ファイルに内蔵されており、外部サーバーや翻訳API、LSPは不要です。ただしコードの実行はサンドボックスではありません。信頼できるコードだけを実行してください。
-
-## 開発・テスト
-
-```sh
-go build .
-go test -race ./...
-go vet ./...
-node --test tests/*.test.cjs
-```
-
-アイコンを編集するときは `tools/make-icon.cjs` を変更し、リポジトリ直下で `node tools/make-icon.cjs` を実行します。
+CIで3 OSのテスト・リリースビルド・バイナリ容量を記録します。Go版よりも実際に軽いかはまだ未確認です。起動時間、メモリ、入力応答は実機計測後に比較してください。
