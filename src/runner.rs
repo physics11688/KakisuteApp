@@ -6,7 +6,7 @@ pub struct Output { pub stdout:Vec<u8>,pub stderr:Vec<u8>,pub info:String,pub re
 impl Output{
     fn append(&mut self,err:bool,data:&[u8]){
         let left=LIMIT.saturating_sub(self.stdout.len()+self.stderr.len());
-        if data.len()>left{self.truncated=true}
+        if data.len()>left&&!self.truncated{self.truncated=true;self.revision+=1}
         if left>0{let dst=if err{&mut self.stderr}else{&mut self.stdout};dst.extend_from_slice(&data[..left.min(data.len())]);self.revision+=1}
     }
     fn log(&mut self,msg:&str){self.info.push_str(msg);self.info.push('\n');self.revision+=1}
@@ -16,11 +16,22 @@ pub fn decode(bytes:&[u8])->String{
     #[cfg(windows)] { let (s,_,bad)=encoding_rs::SHIFT_JIS.decode(bytes);if !bad{return s.into_owned()} }
     String::from_utf8_lossy(bytes).into_owned()
 }
-pub struct Job {pub output:Arc<Mutex<Output>>,stop:Arc<AtomicBool>,input:mpsc::Sender<String>,worker:Option<thread::JoinHandle<()>>}
+pub fn decode_file(bytes:&[u8])->String{
+    if let Some(b)=bytes.strip_prefix(&[0xef,0xbb,0xbf]){return String::from_utf8_lossy(b).into_owned()}
+    if bytes.starts_with(&[0xff,0xfe])||bytes.starts_with(&[0xfe,0xff]){
+        let little=bytes.starts_with(&[0xff,0xfe]);
+        let units:Vec<u16>=bytes[2..].chunks_exact(2).map(|c|if little{u16::from_le_bytes([c[0],c[1]])}else{u16::from_be_bytes([c[0],c[1]])}).collect();
+        return String::from_utf16_lossy(&units)
+    }
+    if let Ok(s)=std::str::from_utf8(bytes){return s.into()}
+    let (s,_,bad)=encoding_rs::SHIFT_JIS.decode(bytes);if !bad{return s.into_owned()}
+    String::from_utf8_lossy(bytes).into_owned()
+}
+pub struct Job {pub output:Arc<Mutex<Output>>,stop:Arc<AtomicBool>,input:mpsc::SyncSender<String>,worker:Option<thread::JoinHandle<()>>}
 impl Job{
     pub fn start(lang:Lang,code:String,args:String,interactive:bool,check:bool)->Self{
         let output=Arc::new(Mutex::new(Output::default()));let stop=Arc::new(AtomicBool::new(false));
-        let (tx,rx)=mpsc::channel();let out=output.clone();let halt=stop.clone();
+        let (tx,rx)=mpsc::sync_channel(32);let out=output.clone();let halt=stop.clone();
         let worker=thread::spawn(move||{
             let result=run(lang,&code,&args,interactive,check,&out,&halt,&rx);
             let mut o=out.lock().unwrap();
@@ -32,7 +43,11 @@ impl Job{
         Self{output,stop,input:tx,worker:Some(worker)}
     }
     pub fn stop(&self){self.stop.store(true,Ordering::Relaxed)}
-    pub fn send(&self,line:String){let _=self.input.send(line);}
+    pub fn send(&self,line:String)->Result<(),String>{
+        if self.done(){return Err("実行中ではありません".into())}
+        if line.len()>64*1024{return Err("入力は64 KiBまでです".into())}
+        self.input.try_send(line).map_err(|_|"入力待ちが多すぎます。少し待ってから送信してください。".into())
+    }
     pub fn done(&self)->bool{self.output.lock().unwrap().done}
 }
 impl Drop for Job{fn drop(&mut self){self.stop();if let Some(t)=self.worker.take(){let _=t.join();}}}
@@ -64,6 +79,7 @@ fn command(mut cmd:Command,out:&Arc<Mutex<Output>>,stop:&AtomicBool,rx:&mpsc::Re
         (Some(tx),Some(t))
     }else{(None,None)};
     let now=std::time::Instant::now();
+    let mut pending=None;
     let result=loop{
         if stop.load(Ordering::Relaxed){terminate(&mut child);break Err("cancelled".to_owned())}
         if limit.is_some_and(|d|now.elapsed()>d){terminate(&mut child);break Err("検査・コンパイルがタイムアウトしました".into())}
@@ -72,7 +88,17 @@ fn command(mut cmd:Command,out:&Arc<Mutex<Output>>,stop:&AtomicBool,rx:&mpsc::Re
             Ok(None)=>{},
             Err(e)=>{terminate(&mut child);break Err(e.to_string())}
         }
-        while let Ok(line)=rx.try_recv(){if let Some(tx)=&input{let _=tx.try_send(line);}}
+        if let Some(tx)=&input{
+            // Leave queued input untouched during the compile/check stage.
+            loop{
+                let Some(line)=pending.take().or_else(||rx.try_recv().ok()) else{break};
+                match tx.try_send(line){
+                    Ok(())=>{},
+                    Err(mpsc::TrySendError::Full(line))=>{pending=Some(line);break},
+                    Err(mpsc::TrySendError::Disconnected(_))=>break,
+                }
+            }
+        }
         thread::sleep(Duration::from_millis(30));
     };
     // Detached descendants may keep pipes open. Never wait indefinitely on them.
@@ -84,9 +110,42 @@ fn command(mut cmd:Command,out:&Arc<Mutex<Output>>,stop:&AtomicBool,rx:&mpsc::Re
     if let Some(w)=writer{if w.is_finished(){let _=w.join();}}
     result
 }
-fn python()->(&'static str,Vec<&'static str>){
-    #[cfg(windows)] {("py",vec!["-3"])}
-    #[cfg(not(windows))] {("python3",vec![])}
+fn find_executable(name:&str)->Option<PathBuf>{
+    let paths=std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&paths){
+        let path=dir.join(name);if path.is_file(){return Some(path)}
+        #[cfg(windows)]{
+            let path=dir.join(format!("{name}.exe"));if path.is_file(){return Some(path)}
+        }
+    }
+    None
+}
+fn python()->Result<(PathBuf,Vec<&'static str>),String>{
+    #[cfg(windows)]
+    if let Some(p)=find_executable("py"){return Ok((p,vec!["-3"]))}
+    for name in ["python3","python"]{
+        if let Some(p)=find_executable(name){return Ok((p,vec![]))}
+    }
+    Err("Python 3 が見つかりません。PATHを確認してください。".into())
+}
+pub fn vscode_command(path:&Path)->Result<Command,String>{
+    #[cfg(windows)]{
+        // Call Code.exe directly: do not interpolate arbitrary paths in cmd.exe.
+        for var in ["LOCALAPPDATA","ProgramFiles","ProgramFiles(x86)"]{
+            if let Some(dir)=std::env::var_os(var){
+                let dir=PathBuf::from(dir);
+                for relative in ["Programs/Microsoft VS Code/Code.exe","Microsoft VS Code/Code.exe"]{
+                    let exe=dir.join(relative);
+                    if exe.is_file(){let mut c=Command::new(exe);configure(&mut c);c.arg("-n").arg(path);return Ok(c)}
+                }
+            }
+        }
+        if let Some(exe)=find_executable("Code.exe"){let mut c=Command::new(exe);configure(&mut c);c.arg("-n").arg(path);return Ok(c)}
+        return Err("VS Code (Code.exe) が見つかりません。".into())
+    }
+    #[cfg(not(windows))]{
+        let mut c=hidden_command("code");c.arg("-n").arg(path);Ok(c)
+    }
 }
 pub fn java_name(code:&str)->String{
     let mut it=code.split(|c:char|!c.is_alphanumeric()&&c!='_'&&c!='$').filter(|s|!s.is_empty());
@@ -105,14 +164,17 @@ fn run(lang:Lang,code:&str,args:&str,interactive:bool,check:bool,out:&Arc<Mutex<
     let mut cmd;
     match lang{
         Lang::Python=>{
-            let (p,flags)=python();cmd=Command::new(p);cmd.args(flags).current_dir(dir).env("PYTHONUTF8","1").env("PYTHONIOENCODING","utf-8");
-            if check{cmd.args(["-I","-m","py_compile"]).arg(&path);}
+            let (p,flags)=python()?;cmd=Command::new(p);cmd.args(flags).current_dir(dir).env("PYTHONUTF8","1").env("PYTHONIOENCODING","utf-8");
+            if check{cmd.args(["-I","-X","utf8","-m","py_compile"]).arg(&path);}
             else{cmd.arg("-u");if interactive{cmd.arg("-i");}cmd.arg(&path).args(args);}
             invoke(cmd,!check,if check{timeout}else{None})?;
         }
         Lang::C=>{
-            cmd=Command::new(if cfg!(target_os="macos"){"clang"}else{"gcc"});
+            let names=if cfg!(target_os="macos"){["clang","gcc"]}else{["gcc","clang"]};
+            let (name,compiler)=names.into_iter().find_map(|n|find_executable(n).map(|p|(n,p))).ok_or("GCC / Clang が見つかりません")?;
+            cmd=Command::new(compiler);
             cmd.current_dir(dir).env("LC_ALL","C").args(["-std=c17","-Wall","-Wextra","-Wshadow","-Wfloat-conversion","-fdiagnostics-color=never"]);
+            if name=="gcc"{cmd.args(["-finput-charset=UTF-8","-fexec-charset=UTF-8"]);}
             if check{cmd.arg("-fsyntax-only").arg(&path);}
             else{cmd.arg(&path).arg("-o").arg(&exe);if !cfg!(windows){cmd.arg("-lm");}}
             invoke(cmd,false,timeout)?;
@@ -162,4 +224,43 @@ mod tests{
     #[test] fn utf8(){assert_eq!(decode("こんにちは".as_bytes()),"こんにちは")}
     #[test] fn bilingual(){assert!(japanese("x: error: undefined variable","").contains("定義"))}
     #[test] fn java(){assert_eq!(java_name("public class Test {}"),"Test")}
+}
+
+#[cfg(test)]
+mod regression_tests{
+    use super::*;
+    #[test] fn output_limit_notifies(){
+        let mut o=Output::default();o.append(false,&vec![b'a';LIMIT]);let before=o.revision;o.append(true,b"x");
+        assert!(o.truncated);assert!(o.revision>before);assert_eq!(o.stdout.len(),LIMIT);
+    }
+    #[test] fn source_encodings(){
+        assert_eq!(decode_file(&[0xef,0xbb,0xbf,b'a']),"a");
+        assert_eq!(decode_file(&[0xff,0xfe,0xe5,0x65]),"日");
+        assert_eq!(decode_file(&[0xfe,0xff,0x65,0xe5]),"日");
+        assert_eq!(decode_file(&[0x93,0xfa]),"日");
+    }
+    #[test] fn python_run_with_input(){
+        if python().is_err(){return}
+        let j=Job::start(Lang::Python,"print(input(), flush=True)\n".into(),"".into(),false,false);
+        j.send("日本語".into()).unwrap();
+        let start=std::time::Instant::now();
+        while !j.done()&&start.elapsed()<Duration::from_secs(15){thread::sleep(Duration::from_millis(20));}
+        assert!(j.done());let o=j.output.lock().unwrap();assert!(decode(&o.stdout).contains("日本語"),"{}",o.info);
+    }
+    #[test] fn compile_stage_preserves_input(){
+        if find_executable("gcc").is_none()&&find_executable("clang").is_none(){return}
+        let code="#include <stdio.h>\nint main(void){int a; if(scanf(\"%d\", &a)==1) printf(\"%d\\n\",a+1);return 0;}";
+        let j=Job::start(Lang::C,code.into(),"".into(),false,false);j.send("41".into()).unwrap();
+        let start=std::time::Instant::now();
+        while !j.done()&&start.elapsed()<Duration::from_secs(20){thread::sleep(Duration::from_millis(20));}
+        assert!(j.done());let o=j.output.lock().unwrap();assert!(decode(&o.stdout).contains("42"),"{} {}",decode(&o.stderr),o.info);
+    }
+    #[test] fn stopping_python(){
+        if python().is_err(){return}
+        let j=Job::start(Lang::Python,"import time\nwhile True: time.sleep(1)\n".into(),"".into(),false,false);
+        thread::sleep(Duration::from_millis(300));j.stop();
+        let start=std::time::Instant::now();
+        while !j.done()&&start.elapsed()<Duration::from_secs(8){thread::sleep(Duration::from_millis(20));}
+        assert!(j.done());assert!(j.output.lock().unwrap().info.contains("停止"));
+    }
 }

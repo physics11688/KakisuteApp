@@ -39,7 +39,12 @@ impl Selection {
     pub fn at(i:usize)->Self{Self{anchor:i,caret:i}}
 }
 pub fn byte_at(text:&str,index:usize)->usize{text.char_indices().nth(index).map(|(i,_)|i).unwrap_or(text.len())}
-pub fn char_at(text:&str,index:usize)->usize{text[..index.min(text.len())].chars().count()}
+pub fn char_at(text:&str,index:usize)->usize{
+    let mut i=index.min(text.len());
+    while !text.is_char_boundary(i){i-=1}
+    text[..i].chars().count()
+}
+pub fn normalize_newlines(s:&str)->String{s.replace("\r\n","\n").replace('\r',"\n")}
 fn line_start(s:&str,i:usize)->usize{s[..i].rfind('\n').map_or(0,|v|v+1)}
 fn line_end(s:&str,i:usize)->usize{s[i..].find('\n').map_or(s.len(),|v|v+i)}
 pub fn cut(s:&str,sel:Selection)->(String,String,Selection){
@@ -59,8 +64,8 @@ pub fn toggle_comment(s:&str,sel:Selection,lang:Lang)->(String,Selection){
     let marker=if lang==Lang::Python{"#"}else{"//"};
     let lines:Vec<_>=s[first..last].split('\n').collect();
     let nonblank:Vec<_>=lines.iter().filter(|l|!l.trim().is_empty()).collect();
-    let uncomment=!nonblank.is_empty()&&nonblank.iter().all(|l|l.trim_start().starts_with(marker));
-    let indent=nonblank.iter().map(|l|l.len()-l.trim_start_matches([' ','\t']).len()).min().unwrap_or(lines[0].len());
+    let uncomment=!nonblank.is_empty()&&nonblank.iter().all(|l|l.trim_start_matches([' ','\t']).starts_with(marker));
+    let indent=nonblank.iter().map(|l|l.len()-l.trim_start_matches([' ','\t']).len()).min().unwrap_or_else(||lines[0].len()-lines[0].trim_start_matches([' ','\t']).len());
     let mut out=String::new();let mut offset=first;let mut edits=Vec::new();
     out.push_str(&s[..first]);
     for (i,line) in lines.iter().enumerate(){
@@ -107,17 +112,22 @@ impl History {
         while self.past.len()>150||self.bytes>2*1024*1024{self.bytes-=self.past.remove(0).size()}
     }
     pub fn undo(&mut self,text:&mut String)->Option<Selection>{
-        let e=self.past.pop()?;text.replace_range(e.start..e.start+e.inserted.len(),&e.removed);let sel=e.before;self.future.push(e);Some(sel)
+        let e=self.past.pop()?;
+        if text.get(e.start..e.start+e.inserted.len())!=Some(e.inserted.as_str()){*self=Self::default();return None}
+        text.replace_range(e.start..e.start+e.inserted.len(),&e.removed);let sel=e.before;self.future.push(e);Some(sel)
     }
     pub fn redo(&mut self,text:&mut String)->Option<Selection>{
-        let e=self.future.pop()?;text.replace_range(e.start..e.start+e.removed.len(),&e.inserted);let sel=e.after;self.past.push(e);Some(sel)
+        let e=self.future.pop()?;
+        if text.get(e.start..e.start+e.removed.len())!=Some(e.removed.as_str()){*self=Self::default();return None}
+        text.replace_range(e.start..e.start+e.removed.len(),&e.inserted);let sel=e.after;self.past.push(e);Some(sel)
     }
 }
 pub fn completion(text:&str,caret:usize,lang:Lang)->(Range<usize>,Vec<String>){
     let at=byte_at(text,caret);
     let start=text[..at].char_indices().rev().find(|(_,c)|!c.is_alphanumeric()&&*c!='_'&&*c!='.').map_or(0,|(i,c)|i+c.len_utf8());
+    let end=text[at..].char_indices().find(|(_,c)|!c.is_alphanumeric()&&*c!='_').map_or(text.len(),|(i,_)|at+i);
     let prefix=&text[start..at];let mut words:Vec<String>=lang.words().split_whitespace().chain(text.split(|c:char|!c.is_alphanumeric()&&c!='_')).filter(|w|!w.is_empty()&&w.starts_with(prefix)&&*w!=prefix).map(str::to_owned).collect();
-    words.sort();words.dedup();words.truncate(30);(start..at,words)
+    words.sort();words.dedup();words.truncate(30);(start..end,words)
 }
 #[cfg(test)]
 mod tests{
@@ -126,4 +136,23 @@ mod tests{
     #[test] fn comment_unicode(){let s="  日本語\n    x";let sel=Selection{anchor:0,caret:s.chars().count()};let (next,r)=toggle_comment(s,sel,Lang::Python);assert_eq!(next,"  # 日本語\n  #   x");assert_eq!(toggle_comment(&next,r,Lang::Python).0,s)}
     #[test] fn undo_unicode(){let mut h=History::default();let mut s="新😀".to_owned();h.record("旧😺",&s,Selection::at(1),Selection::at(2));assert_eq!(h.undo(&mut s),Some(Selection::at(1)));assert_eq!(s,"旧😺");h.redo(&mut s);assert_eq!(s,"新😀")}
     #[test] fn suggestions(){assert!(completion("fmt.Pr",6,Lang::Go).1.contains(&"fmt.Println".to_owned()))}
+}
+
+#[cfg(test)]
+mod regressions{
+    use super::*;
+    #[test] fn fullwidth_space_comment_no_panic(){
+        let s="　# 日本語\n　# 変数";let sel=Selection{anchor:0,caret:s.chars().count()};
+        let (t,r)=toggle_comment(s,sel,Lang::Python);
+        assert_eq!(toggle_comment(&t,r,Lang::Python).0,s);
+    }
+    #[test] fn completion_replaces_suffix(){
+        let (r,rows)=completion("fmt.PrXYZ()",6,Lang::Go);
+        assert_eq!(r,0..9);assert!(rows.contains(&"fmt.Println".into()));
+    }
+    #[test] fn history_mismatch_does_not_panic(){
+        let mut h=History::default();h.record("","日本語",Selection::at(0),Selection::at(3));
+        let mut s="x".to_string();assert_eq!(h.undo(&mut s),None);assert_eq!(s,"x");
+    }
+    #[test] fn newline_normalization(){assert_eq!(normalize_newlines("a\r\nb\rc"),"a\nb\nc")}
 }

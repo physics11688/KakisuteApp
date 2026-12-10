@@ -102,20 +102,21 @@ struct App{
     settings:Settings,dir:PathBuf,histories:[History;4],selections:[Selection;4],
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,confirm_clear:bool,show_completion:bool,
-    suggestions:Vec<String>,completion_range:std::ops::Range<usize>,selected:usize,
+    suggestions:Vec<String>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
 impl App{
     fn new(cc:&eframe::CreationContext<'_>)->Self{
         let dir=config_dir();
         let mut settings:Settings=std::fs::read(dir.join("settings.json")).ok().and_then(|v|serde_json::from_slice(&v).ok()).unwrap_or_default();
-        settings.font=settings.font.clamp(12.,32.);
+        settings.font=if settings.font.is_finite(){settings.font.clamp(12.,32.)}else{16.};
+        for draft in &mut settings.drafts{*draft=editor::normalize_newlines(draft);}
         let has_font=setup_fonts(&cc.egui_ctx);settings.theme.apply(&cc.egui_ctx);
         let selections=std::array::from_fn(|i|Selection::at(settings.drafts[i].chars().count()));
         Self{settings,dir,histories:std::array::from_fn(|_|History::default()),selections,restore:true,dirty:None,
             job:None,revision:u64::MAX,output:String::new(),diagnostics:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
-            open_path:String::new(),show_open:false,confirm_clear:false,show_completion:false,suggestions:vec![],completion_range:0..0,selected:0,
+            open_path:String::new(),show_open:false,confirm_clear:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
@@ -129,6 +130,7 @@ impl App{
         self.restore=true;self.show_completion=false;self.mark_dirty();
     }
     fn insert(&mut self,text:&str){
+        let normalized=editor::normalize_newlines(text);let text=normalized.as_str();
         let i=self.index();let r=self.selections[i].range();let mut code=self.source().to_owned();
         let a=byte_at(&code,r.start);let b=byte_at(&code,r.end);
         code.replace_range(a..b,text);self.replace(code,Selection::at(r.start+text.chars().count()));
@@ -154,9 +156,10 @@ impl App{
     }
     fn complete(&mut self){
         let (r,rows)=editor::completion(self.source(),self.selections[self.index()].caret,self.settings.lang);
-        self.completion_range=r;self.suggestions=rows;self.selected=0;self.show_completion=!self.suggestions.is_empty();
+        self.completion_range=r;self.completion_selection=self.selections[self.index()];self.suggestions=rows;self.selected=0;self.show_completion=!self.suggestions.is_empty();
     }
     fn accept(&mut self,n:usize){
+        if self.completion_selection!=self.selections[self.index()]{self.show_completion=false;return}
         if let Some(word)=self.suggestions.get(n).cloned(){
             let mut code=self.source().to_owned();let r=self.completion_range.clone();
             if r.end>code.len()||!code.is_char_boundary(r.start)||!code.is_char_boundary(r.end){self.show_completion=false;return}
@@ -188,7 +191,7 @@ impl App{
         match std::fs::metadata(path).and_then(|m|if m.len()>1024*1024{Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"file exceeds 1 MiB"))}else{std::fs::read(path)}){
             Ok(bytes)=>{
                 if let Some(lang)=path.extension().and_then(|x|x.to_str()).and_then(Lang::from_extension){self.settings.lang=lang}
-                let code=runner::decode(&bytes);let caret=code.chars().count();
+                let code=editor::normalize_newlines(&runner::decode_file(&bytes));let caret=code.chars().count();
                 self.replace(code,Selection::at(caret));self.show_open=false;
             }
             Err(e)=>self.status=format!("ファイル: {e}")
@@ -197,10 +200,9 @@ impl App{
     fn vscode(&mut self){
         match runner::save_source(&self.dir.join("sources"),self.settings.lang,self.source()){
             Ok(p)=>{
-                #[cfg(windows)] let mut cmd=runner::hidden_command("cmd");
-                #[cfg(windows)] cmd.args(["/d","/c","code","-n"]).arg(&p);
-                #[cfg(not(windows))] let mut cmd=runner::hidden_command("code");
-                #[cfg(not(windows))] cmd.arg("-n").arg(&p);
+                let mut cmd=match runner::vscode_command(&p){
+                    Ok(cmd)=>cmd,Err(e)=>{self.status=e;return}
+                };
                 match cmd.spawn(){Ok(mut c)=>{std::thread::spawn(move||{let _=c.wait();});self.status="VS Codeへ送信".into()},Err(e)=>self.status=format!("VS Code: {e}")}
             }
             Err(e)=>self.status=e.to_string()
@@ -208,6 +210,9 @@ impl App{
     }
     fn keyboard(&mut self,ctx:&egui::Context){
         let focused=ctx.memory(|m|m.has_focus(self.id()));
+        // Do not consume candidate selection keys while the IME is composing.
+        let ime_event=ctx.input(|i|i.events.iter().any(|e|matches!(e,egui::Event::Ime(_))));
+        if ime_event{return}
         if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Enter)){self.run(false)}
         if !focused{return}
         if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Z)||i.consume_key(Modifiers::COMMAND,Key::Y)){self.undo(true)}
@@ -219,7 +224,7 @@ impl App{
             if cut{i.events.retain(|e|!matches!(e,egui::Event::Cut));}cut
         }){self.cut(ctx)}
         if self.show_completion{
-            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){self.show_completion=false}
+            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){self.show_completion=false;return}
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowDown)){self.selected=(self.selected+1)%self.suggestions.len()}
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowUp)){self.selected=(self.selected+self.suggestions.len()-1)%self.suggestions.len()}
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Tab)||i.consume_key(Modifiers::NONE,Key::Enter)){self.accept(self.selected)}
@@ -228,15 +233,18 @@ impl App{
     fn save_if_needed(&mut self,force:bool){
         if self.dirty.is_some_and(|t|force||t.elapsed()>Duration::from_millis(500)){
             self.dirty=None;
-            if let Err(e)=save_settings(&self.dir,&self.settings){self.status=format!("設定保存: {e}")}
+            if let Err(e)=save_settings(&self.dir,&self.settings){self.status=format!("設定保存: {e}");self.dirty=Some(Instant::now());}
         }
     }
 }
 impl eframe::App for App{
     fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
         self.keyboard(ctx);
+        // Sample running state before refreshing to avoid missing a job's final
+        // output when it completes between two separate mutex acquisitions.
+        let was_running=self.running();
         self.refresh_output();
-        if self.running(){ctx.request_repaint_after(Duration::from_millis(50))}
+        if was_running||self.running(){ctx.request_repaint_after(Duration::from_millis(50))}
         if self.dirty.is_some(){ctx.request_repaint_after(Duration::from_millis(500))}
         self.save_if_needed(false);
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().filter_map(|f|f.path.clone()).next());
@@ -308,7 +316,10 @@ impl eframe::App for App{
                 ui.label("標準入力");
                 let r=ui.add(TextEdit::singleline(&mut self.input).desired_width(350.));
                 if ui.button("送信").clicked()||(r.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter))){
-                    if let Some(j)=&self.job{j.send(std::mem::take(&mut self.input));}
+                    if let Some(j)=&self.job{
+                        if let Err(e)=j.send(self.input.clone()){self.status=e}
+                        else{self.input.clear();}
+                    }else{self.status="実行中ではありません".into()}
                     r.request_focus();
                 }
             });
@@ -357,6 +368,7 @@ impl eframe::App for App{
                     if let Some(r)=output.state.cursor.char_range(){
                         self.selections[i]=Selection{anchor:r.secondary.index,caret:r.primary.index};
                     }
+                    if self.show_completion&&self.selections[i]!=self.completion_selection{self.show_completion=false;}
                     if output.response.changed(){
                         self.histories[i].record(&before,&self.settings.drafts[i],before_sel,self.selections[i]);
                         self.show_completion=false;self.mark_dirty();
