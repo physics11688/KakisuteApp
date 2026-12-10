@@ -101,7 +101,7 @@ fn layout_code(text:&str,lang:Lang,font:f32,theme:Theme,fg:Color32)->LayoutJob{
 struct App{
     settings:Settings,dir:PathBuf,histories:[History;4],selections:[Selection;4],
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:String,
-    args:String,input:String,status:String,open_path:String,show_open:bool,confirm_clear:bool,show_completion:bool,
+    args:String,input:String,status:String,open_path:String,show_open:bool,show_completion:bool,
     suggestions:Vec<String>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
@@ -116,7 +116,7 @@ impl App{
         Self{settings,dir,histories:std::array::from_fn(|_|History::default()),selections,restore:true,dirty:None,
             job:None,revision:u64::MAX,output:String::new(),diagnostics:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
-            open_path:String::new(),show_open:false,confirm_clear:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,
+            open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
@@ -134,6 +134,13 @@ impl App{
         let i=self.index();let r=self.selections[i].range();let mut code=self.source().to_owned();
         let a=byte_at(&code,r.start);let b=byte_at(&code,r.end);
         code.replace_range(a..b,text);self.replace(code,Selection::at(r.start+text.chars().count()));
+    }
+    fn clear(&mut self){
+        let i=self.index();
+        if let Some(sel)=self.histories[i].clear_to_template(&mut self.settings.drafts[i],self.settings.lang,self.selections[i]){
+            self.selections[i]=sel;self.restore=true;self.show_completion=false;self.mark_dirty();
+            self.status="クリアしました（戻す / Ctrl・Cmd + Z で復元）".into();
+        }
     }
     fn undo(&mut self,redo:bool){
         let i=self.index();
@@ -282,7 +289,7 @@ impl eframe::App for App{
                 if ui.button("補完").on_hover_text("Ctrl / Cmd + Space").clicked(){self.complete()}
                 if ui.button("ファイル").clicked(){self.show_open=!self.show_open}
                 if ui.button("VS Code").clicked(){self.vscode()}
-                if ui.button("クリア").clicked(){self.confirm_clear=true}
+                if ui.button("クリア").on_hover_text("初期コードに戻す（Undo可能）").clicked(){self.clear()}
             });
             if self.show_open{
                 ui.horizontal(|ui|{
@@ -290,13 +297,6 @@ impl eframe::App for App{
                     ui.add(TextEdit::singleline(&mut self.open_path).desired_width(350.));
                     if ui.button("開く").clicked(){let p=PathBuf::from(&self.open_path);self.open(&p)}
                     ui.label("またはファイルをドラッグ＆ドロップ");
-                });
-            }
-            if self.confirm_clear{
-                ui.horizontal(|ui|{
-                    ui.label("現在のコードを初期化しますか？");
-                    if ui.button("初期化").clicked(){let text=self.settings.lang.template().to_owned();let caret=text.chars().count();self.replace(text,Selection::at(caret));self.confirm_clear=false}
-                    if ui.button("キャンセル").clicked(){self.confirm_clear=false}
                 });
             }
         });

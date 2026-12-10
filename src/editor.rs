@@ -103,13 +103,26 @@ impl History {
     pub fn can_undo(&self)->bool{!self.past.is_empty()}
     pub fn can_redo(&self)->bool{!self.future.is_empty()}
     pub fn record(&mut self,before:&str,after:&str,a:Selection,b:Selection){
+        self.record_inner(before,after,a,b,false);
+    }
+    pub fn clear_to_template(&mut self,text:&mut String,lang:Lang,before:Selection)->Option<Selection>{
+        let template=lang.template();
+        if text==template{return None}
+        let after=Selection::at(template.chars().count());
+        self.record_inner(text,template,before,after,true);
+        *text=template.to_owned();
+        Some(after)
+    }
+    fn record_inner(&mut self,before:&str,after:&str,a:Selection,b:Selection,keep_clear:bool){
         if before==after{return}
         for e in self.future.drain(..){self.bytes-=e.size()}
         let prefix=before.chars().zip(after.chars()).take_while(|(x,y)|x==y).map(|(x,_)|x.len_utf8()).sum::<usize>();
         let suffix=before[prefix..].chars().rev().zip(after[prefix..].chars().rev()).take_while(|(x,y)|x==y).map(|(x,_)|x.len_utf8()).sum::<usize>();
         let edit=Edit{start:prefix,removed:before[prefix..before.len()-suffix].to_owned(),inserted:after[prefix..after.len()-suffix].to_owned(),before:a,after:b};
         self.bytes+=edit.size();self.past.push(edit);
-        while self.past.len()>150||self.bytes>2*1024*1024{self.bytes-=self.past.remove(0).size()}
+        // Preserve the latest clear itself even when its diff exceeds the budget.
+        // The usual limit applies again after another edit.
+        while self.past.len()>150||(self.bytes>2*1024*1024&&(!keep_clear||self.past.len()>1)){self.bytes-=self.past.remove(0).size()}
     }
     pub fn undo(&mut self,text:&mut String)->Option<Selection>{
         let e=self.past.pop()?;
@@ -155,4 +168,37 @@ mod regressions{
         let mut s="x".to_string();assert_eq!(h.undo(&mut s),None);assert_eq!(s,"x");
     }
     #[test] fn newline_normalization(){assert_eq!(normalize_newlines("a\r\nb\rc"),"a\nb\nc")}
+}
+
+#[cfg(test)]
+mod clear_regressions {
+    use super::*;
+    #[test] fn clear_all_languages_and_restore_selection(){
+        for lang in Lang::ALL{
+            let original="日本語😀\ncustom code\n".to_owned();
+            let mut text=original.clone();
+            let mut history=History::default();
+            let before=Selection{anchor:6,caret:2};
+            let after=Selection::at(lang.template().chars().count());
+            assert_eq!(history.clear_to_template(&mut text,lang,before),Some(after));
+            assert_eq!(text,lang.template());
+            assert_eq!(history.clear_to_template(&mut text,lang,after),None);
+            assert_eq!(history.undo(&mut text),Some(before));
+            assert_eq!(text,original);
+            assert_eq!(history.redo(&mut text),Some(after));
+            assert_eq!(text,lang.template());
+        }
+    }
+    #[test] fn oversized_clear_is_reversible(){
+        let original="日".repeat(800_000);
+        let mut text=original.clone();
+        let mut history=History::default();
+        let before=Selection::at(123);
+        history.clear_to_template(&mut text,Lang::Python,before);
+        assert!(history.can_undo());
+        assert_eq!(history.undo(&mut text),Some(before));
+        assert_eq!(text,original);
+        assert!(history.redo(&mut text).is_some());
+        assert_eq!(text,Lang::Python.template());
+    }
 }
