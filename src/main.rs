@@ -103,7 +103,7 @@ struct App{
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,confirm_clear:bool,show_completion:bool,
     suggestions:Vec<String>,completion_range:std::ops::Range<usize>,selected:usize,
-    previous_code:String,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
+    bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
 impl App{
     fn new(cc:&eframe::CreationContext<'_>)->Self{
@@ -116,7 +116,7 @@ impl App{
             job:None,revision:u64::MAX,output:String::new(),diagnostics:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
             open_path:String::new(),show_open:false,confirm_clear:false,show_completion:false,suggestions:vec![],completion_range:0..0,selected:0,
-            previous_code:String::new(),layout_cache:None}
+            bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
     fn id(&self)->egui::Id{egui::Id::new(("source",self.index()))}
@@ -364,7 +364,8 @@ impl eframe::App for App{
                 });
             });
         });
-        self.previous_code.clear();
+        // Optional CI readiness marker, written once after laying out the editor.
+        if let Some(path)=self.bench_ready.take(){let _=std::fs::write(path,b"ready");}
     }
 }
 impl Drop for App{
