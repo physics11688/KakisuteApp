@@ -129,7 +129,8 @@ def run_one(kind, binary, chromium):
                     context = connection.contexts[0]
                     page = next((p for p in context.pages if p.url.startswith(url)),None)
                     if page is None:
-                        page = context.wait_for_event("page",timeout=10000)
+                        page = context.pages[0] if context.pages else context.wait_for_event("page",timeout=10000)
+                    page.wait_for_url(url,timeout=15000)
                     page.wait_for_function("document.querySelector('#source')?.value.length > 0")
                     roots = [root,browser]
                 startup = (time.monotonic()-begin)*1000
@@ -180,6 +181,7 @@ def main():
     report={"environment":{"platform":os.uname().sysname,"machine":os.uname().machine,"display":os.environ.get("DISPLAY"),
                          "cpu_count":os.cpu_count(),"memory_bytes":psutil.virtual_memory().total,
                          "browser":"dedicated fresh Chromium profile per trial",
+                         "go_commit":os.environ.get("GO_BENCH_COMMIT"),"rust_commit":os.environ.get("GITHUB_SHA"),
                          "startup_definition":"process start to editor-ready check; Rust first UI layout + visible window, Go initialized textarea via CDP"},
             "binary_bytes":{k:v.stat().st_size for k,v in binaries.items()},
             "samples":results,"medians":medians}
