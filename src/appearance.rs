@@ -59,6 +59,7 @@ impl Theme {
             widget.corner_radius=CornerRadius::same(7);
             widget.expansion=0.;
         }
+        v.widgets.inactive.weak_bg_fill=p.control;
         v.widgets.hovered.bg_fill=p.hover;
         v.widgets.hovered.weak_bg_fill=p.hover;
         v.widgets.active.bg_fill=p.selection;
@@ -76,21 +77,7 @@ impl Theme {
 pub fn panel(fill:Color32)->egui::Frame {
     egui::Frame::default().fill(fill).inner_margin(Margin::same(10))
 }
-pub fn accent(label:&str,p:Palette)->egui::Button<'_>{
-    egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).strong())
-        .fill(p.accent).stroke(Stroke::new(1.,p.accent)).min_size(Vec2::new(36.,32.))
-}
-pub fn brand(ui:&mut egui::Ui,p:Palette){
-    let (rect,_)=ui.allocate_exact_size(Vec2::splat(27.),egui::Sense::hover());
-    let painter=ui.painter();
-    painter.rect_filled(rect,CornerRadius::same(7),p.accent);
-    let pt=|x:f32,y:f32|rect.min+Vec2::new(x,y);
-    let stroke=Stroke::new(2.,Color32::WHITE);
-    painter.line_segment([pt(8.,7.),pt(8.,20.)],stroke);
-    painter.line_segment([pt(8.,14.),pt(17.,7.)],stroke);
-    painter.line_segment([pt(10.,13.),pt(18.,20.)],stroke);
-    ui.label(egui::RichText::new("書き捨て.app").size(17.).strong().color(p.fg));
-}
+pub fn accent(label:&str,p:Palette)->impl egui::Widget+'_ {action(label.to_owned(),p,false,true)}
 
 pub fn bar(fill:Color32)->egui::Frame{
     egui::Frame::default().fill(fill).inner_margin(Margin::symmetric(12,8))
@@ -123,18 +110,31 @@ mod tests{
     }
 }
 
-// Quiet actions use a flat surface; only the primary action is filled.
-pub fn quiet(label:&str,p:Palette)->egui::Button<'_>{
-    egui::Button::new(egui::RichText::new(label).color(p.fg).size(13.))
-        .stroke(Stroke::NONE).fill(p.background).min_size(Vec2::new(32.,32.))
+// Use state-specific fills rather than Button::fill, which fixes the color
+// across hover/press states. Keep keyboard focus and accessibility via Button.
+fn action<'a>(label:String,p:Palette,selected:bool,primary:bool)->impl egui::Widget+'a{
+    move |ui:&mut egui::Ui|{
+        let response=ui.scope(|ui|{
+            let style=ui.style_mut();
+            let base=if primary{p.accent}else if selected{p.surface}else{Color32::TRANSPARENT};
+            let w=&mut style.visuals.widgets;
+            w.inactive.weak_bg_fill=base;w.inactive.bg_fill=base;
+            w.inactive.bg_stroke=if selected{Stroke::new(1.,p.accent)}else{Stroke::NONE};
+            w.hovered.weak_bg_fill=if primary{p.good.gamma_multiply(0.55)}else{p.hover};
+            w.hovered.bg_fill=w.hovered.weak_bg_fill;
+            w.hovered.bg_stroke=Stroke::new(1.,p.border);
+            w.active.weak_bg_fill=p.selection;w.active.bg_fill=p.selection;
+            w.active.bg_stroke=Stroke::new(1.,p.accent);
+            let color=if primary{Color32::WHITE}else if selected{p.good}else{p.fg};
+            ui.add(egui::Button::new(egui::RichText::new(label).color(color).size(13.)).min_size(Vec2::new(32.,32.)))
+        }).inner;
+        if response.enabled(){response.on_hover_cursor(egui::CursorIcon::PointingHand)}else{response}
+    }
 }
-pub fn tab(label:&str,p:Palette)->egui::Button<'_>{
-    egui::Button::new(egui::RichText::new(label).color(p.good).size(13.).strong())
-        .fill(p.surface).stroke(Stroke::new(1.,p.accent)).min_size(Vec2::new(36.,32.))
-}
+pub fn quiet(label:&str,p:Palette)->impl egui::Widget+'_ {action(label.to_owned(),p,false,false)}
+pub fn tab(label:&str,p:Palette)->impl egui::Widget+'_ {action(label.to_owned(),p,true,false)}
 pub enum Glyph{Undo,Redo,Cut}
-pub fn icon_button<'a>(label:&'a str,glyph:Glyph,p:Palette)->egui::Button<'a>{
+pub fn icon_button(label:&str,glyph:Glyph,p:Palette)->impl egui::Widget+'_{
     let symbol=match glyph{Glyph::Undo=>"↶",Glyph::Redo=>"↷",Glyph::Cut=>"✂"};
-    egui::Button::new(egui::RichText::new(format!("{symbol}  {label}")).color(p.fg).size(13.))
-        .stroke(Stroke::NONE).fill(p.background).min_size(Vec2::new(32.,32.))
+    action(format!("{symbol}  {label}"),p,false,false)
 }

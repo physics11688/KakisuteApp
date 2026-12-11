@@ -1,0 +1,189 @@
+//! Offline, context-aware completion based on the Go edition's dictionary.
+use crate::editor::{Lang,Selection,byte_at,char_at};
+use serde::Deserialize;
+use regex::Regex;
+use std::{collections::BTreeMap,ops::Range,sync::OnceLock};
+#[derive(Clone,Debug,Deserialize)]
+pub struct Item{
+    pub lang:String,pub scope:String,pub name:String,
+    #[serde(default)] pub signature:String,
+    #[serde(default)] pub description:String,
+    #[serde(default)] pub detail:String,
+    pub kind:String,pub call:bool,
+}
+fn dictionary()->&'static [Item]{
+    static DATA:OnceLock<Vec<Item>>=OnceLock::new();
+    DATA.get_or_init(||serde_json::from_str(include_str!("completion_data.json")).expect("valid completion dictionary"))
+}
+fn id(c:char)->bool{c.is_alphanumeric()||c=='_'||c=='$'}
+fn ident_start(c:char)->bool{c.is_alphabetic()||c=='_'||c=='$'}
+fn lang_key(lang:Lang)->&'static str{lang.ext()}
+fn local(lang:Lang,name:&str,kind:&str)->Item{Item{lang:lang_key(lang).into(),scope:String::new(),name:name.into(),signature:String::new(),description:String::new(),detail:String::new(),kind:kind.into(),call:false}}
+// Keep byte offsets intact, including Japanese identifiers. A masked Unicode
+// codepoint occupies the same number of ASCII spaces as its UTF-8 bytes.
+fn mask(text:&str,lang:Lang)->(String,bool){
+    let mut out=text.as_bytes().to_vec();
+    let mut i=0;let mut inside=false;
+    while i<text.len(){
+        let tail=&text[i..];let ch=tail.chars().next().unwrap();
+        let line=(lang==Lang::Python&&ch=='#')||(lang!=Lang::Python&&tail.starts_with("//"));
+        let block=lang!=Lang::Python&&tail.starts_with("/*");
+        let quote=ch=='"'||ch=='\''||(lang==Lang::Go&&ch=='\x60');
+        if !line&&!block&&!quote{i+=ch.len_utf8();continue}
+        let start=i;let close=if block{"*/"}else if quote&&lang==Lang::Python&&tail.starts_with("\"\"\""){"\"\"\""}else if quote&&lang==Lang::Python&&tail.starts_with("'''"){"'''"}else if quote{&tail[..ch.len_utf8()]}else{""};
+        i+=if line{if lang==Lang::Python{1}else{2}}else{close.len()};
+        let mut closed=false;
+        while i<text.len(){
+            let rest=&text[i..];let c=rest.chars().next().unwrap();
+            if line&&c=='\n'{closed=true;break}
+            if !line&&rest.starts_with(close){i+=close.len();closed=true;break}
+            if quote&&close.len()==1&&ch!='\x60'&&c=='\n'{closed=true;break}
+            if quote&&ch!='\x60'&&c=='\\'{i+=1;if i<text.len(){i+=text[i..].chars().next().unwrap().len_utf8()}continue}
+            i+=c.len_utf8();
+        }
+        for byte in &mut out[start..i]{if *byte!=b'\n'{*byte=b' '}}
+        inside=i==text.len()&&!closed;
+    }
+    (String::from_utf8(out).unwrap(),inside)
+}
+fn regex(slot:&'static OnceLock<Regex>,pat:&str)->&'static Regex{slot.get_or_init(||Regex::new(pat).unwrap())}
+fn rows(lang:Lang,scope:&str)->Vec<Item>{dictionary().iter().filter(|r|r.lang==lang_key(lang)&&r.scope==scope).cloned().collect()}
+fn resolve(lang:Lang,chain:&str,code:&str)->Vec<Item>{
+    let direct=rows(lang,chain);if !direct.is_empty(){return direct}
+    let first=chain.split('.').next().unwrap_or("");let tail=&chain[first.len()..];
+    static PY_ALIAS:OnceLock<Regex>=OnceLock::new();
+    static PY_ASSIGN:OnceLock<Regex>=OnceLock::new();
+    static JAVA:OnceLock<Regex>=OnceLock::new();
+    static GO_ALIAS:OnceLock<Regex>=OnceLock::new();
+    match lang{
+        Lang::Python=>{
+            for m in regex(&PY_ALIAS,r"(?m)^[ \t]*import\s+([\w.]+)\s+as\s+(\w+)").captures_iter(code){
+                if &m[2]==first{return rows(lang,&format!("{}{}", &m[1],tail))}
+            }
+            if tail.is_empty(){
+                for m in regex(&PY_ASSIGN,r"(?m)^[ \t]*([\p{L}_][\p{L}\p{N}_]*)\s*=\s*([^\n]+)").captures_iter(code){
+                    if &m[1]!=first{continue}
+                    let expr=m[2].trim();let scope=if expr.starts_with('[')||expr.starts_with("list("){"list"}else if expr.starts_with('{')||expr.starts_with("dict("){"dict"}else if expr.starts_with('"')||expr.starts_with('\'')||expr.starts_with("str("){"str"}else{""};
+                    if !scope.is_empty(){return rows(lang,scope)}
+                }
+            }
+        }
+        Lang::Java=>if tail.is_empty(){
+            let masked=mask(code,lang).0;
+            for m in regex(&JAVA,r"\b(String|Scanner|ArrayList|List)\s*(?:<[^>\n]+>)?\s+([\p{L}_$][\p{L}\p{N}_$]*)").captures_iter(&masked){
+                if &m[2]==first{return rows(lang,&m[1])}
+            }
+        },
+        Lang::Go=>if tail.is_empty(){
+            for m in regex(&GO_ALIAS,r#"(?m)^[ \t]*(?:import[ \t]+)?([\w]+)[ \t]+"([^"\r\n]+)""#).captures_iter(code){
+                if &m[1]==first{return dictionary().iter().filter(|r|r.lang=="go"&&r.detail==m[2]&&!r.scope.is_empty()).cloned().collect()}
+            }
+        },
+        Lang::C=>{},
+    }
+    Vec::new()
+}
+fn globals(lang:Lang,code:&str)->Vec<Item>{
+    let mut result=BTreeMap::new();
+    for word in lang.words().split_whitespace().filter(|w|!w.contains('.')){result.insert(word.to_owned(),local(lang,word,"キーワード"));}
+    for row in rows(lang,""){result.insert(row.name.clone(),row);}
+    if matches!(lang,Lang::Python|Lang::Go){
+        for row in dictionary().iter().filter(|r|r.lang==lang_key(lang)&&!r.scope.is_empty()&&!r.scope.contains('.')){
+            if lang==Lang::Python&&matches!(row.scope.as_str(),"list"|"dict"|"str"){continue}
+            let name=row.scope.as_str();
+            result.entry(name.to_owned()).or_insert_with(||local(lang,name,if lang==Lang::Go{"パッケージ"}else{"モジュール"}));
+        }
+    }
+    static PY_FN:OnceLock<Regex>=OnceLock::new();
+    static OTHER_FN:OnceLock<Regex>=OnceLock::new();
+    static IDS:OnceLock<Regex>=OnceLock::new();
+    let masked=mask(code,lang).0;
+    let functions=if lang==Lang::Python{regex(&PY_FN,r"\bdef\s+([\p{L}_][\p{L}\p{N}_]*)\s*(\([^\n)]*\))")}else{regex(&OTHER_FN,r"\b([\p{L}_$][\p{L}\p{N}_$]*)\s*(\([^\n)]*\))\s*(?:[^{\n]*)\{")};
+    for m in functions.captures_iter(&masked){
+        if matches!(&m[1],"if"|"for"|"while"|"switch"|"catch"|"with"|"main"){continue}
+        let mut item=local(lang,&m[1],"関数");item.signature=format!("{}{}",&m[1],&m[2]);item.call=true;item.description="編集中の関数".into();result.entry(item.name.clone()).or_insert(item);
+    }
+    for m in regex(&IDS,r"[\p{L}_$][\p{L}\p{N}_$]*").find_iter(&masked){
+        result.entry(m.as_str().to_owned()).or_insert_with(||local(lang,m.as_str(),"識別子"));
+    }
+    result.into_values().collect()
+}
+pub fn complete(code:&str,selection:Selection,lang:Lang,force:bool)->(Range<usize>,Vec<Item>){
+    let at=byte_at(code,selection.caret);
+    if selection.anchor!=selection.caret||(!force&&code.len()>256*1024)||mask(&code[..at],lang).1{return (at..at,vec![])}
+    let start=code[..at].char_indices().rev().find(|(_,c)|!id(*c)).map_or(0,|(i,c)|i+c.len_utf8());
+    let end=code[at..].char_indices().find(|(_,c)|!id(*c)).map_or(code.len(),|(i,_)|at+i);
+    let word=&code[start..at];
+    let chain=code[..start].strip_suffix('.').map(|s|{
+        let a=s.char_indices().rev().find(|(_,c)|!id(*c)&&*c!='.').map_or(0,|(i,c)|i+c.len_utf8());&s[a..]
+    });
+    if chain.is_none()&&!force&&(word.chars().count()<2||!word.chars().next().is_some_and(ident_start)){return (start..end,vec![])}
+    let mut pool=if let Some(chain)=chain{resolve(lang,chain,code)}else{globals(lang,code)};
+    pool.retain(|r|r.name.starts_with(word)&&(force||r.name!=word));
+    pool.sort_by(|a,b|a.signature.is_empty().cmp(&b.signature.is_empty()).then(a.name.cmp(&b.name)));
+    pool.truncate(30);(start..end,pool)
+}
+pub fn insert(code:&str,range:Range<usize>,item:&Item,lang:Lang)->Option<(String,Selection)>{
+    let qualifier=code.get(..range.start)?.ends_with(&format!("{}.",item.scope));
+    let suffix=code.get(range.end..)?;
+    code.get(range.clone())?;
+    let mut result=code.to_owned();
+    let call=item.call&&!suffix.trim_start().starts_with('(');
+    let text=if call{format!("{}()",item.name)}else{item.name.clone()};
+    let caret=range.start+item.name.len()+usize::from(call);
+    result.replace_range(range,&text);
+    let mut caret=char_at(&result,caret);
+    // Insert known C standard headers in the same undo transaction. Ignore
+    // commented-out directives and avoid injecting into conditional branches.
+    if lang==Lang::C&&!item.detail.is_empty()&&item.detail.ends_with(".h"){
+        static HEADER:OnceLock<Regex>=OnceLock::new();
+        let re=regex(&HEADER,r#"(?m)^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]"#);
+        let masked=mask(&result,lang).0;
+        let mut found=false;let mut offset=0;
+        for m in re.captures_iter(&result){
+            let full=m.get(0).unwrap();
+            if !masked[full.start()..full.end()].trim_start().starts_with('#'){continue}
+            if &m[1]==item.detail.as_str(){found=true;break}
+            // Appending at the very top avoids conditional include blocks.
+        }
+        if !found{let header=format!("#include <{}>\n",item.detail);offset+=header.chars().count();result.insert_str(0,&header);caret+=offset;}
+    }
+    // Insert standard Go packages only if the qualifier is the canonical
+    // package name and no import for that path exists.
+    if lang==Lang::Go&&!item.scope.is_empty()&&!item.detail.is_empty(){
+        // Use the original qualifier, not inferred aliases.
+        let before=code;
+        let quoted=format!("\"{}\"",item.detail);
+        static PACKAGE:OnceLock<Regex>=OnceLock::new();
+        if qualifier&&!before.contains(&quoted){
+            if let Some(m)=regex(&PACKAGE,r"(?m)^[ \t]*package[ \t]+main\b[^\n]*").find(&mask(&result,lang).0){
+                let at=m.end();let insertion=format!("\n\nimport {quoted}");
+                let shift=char_at(&result,at)<=caret;result.insert_str(at,&insertion);if shift{caret+=insertion.chars().count()}
+            }
+        }
+    }
+    Some((result,Selection::at(caret)))
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    fn get(s:&str,l:Lang)->(Range<usize>,Vec<Item>){complete(s,Selection::at(s.chars().count()),l,false)}
+    #[test]fn standard_members(){
+        for (s,l,name) in [("System.out.pr",Lang::Java,"println"),("fmt.Pr",Lang::Go,"Println"),("math.sq",Lang::Python,"sqrt"),("pri",Lang::C,"printf"),("pri",Lang::Python,"print")]{assert!(get(s,l).1.iter().any(|r|r.name==name),"{s}")}
+    }
+    #[test]fn aliases_and_inferred_types(){
+        for (s,l,n) in [("import math as m\nm.sq",Lang::Python,"sqrt"),("a = []\na.ap",Lang::Python,"append"),("Scanner sc;\nsc.next",Lang::Java,"nextInt")]{assert!(get(s,l).1.iter().any(|r|r.name==n),"{s}")}
+    }
+    #[test]fn no_completion_in_strings_or_comments(){
+        for s in ["# pri","print(\"pri","'''pri"]{assert!(get(s,Lang::Python).1.is_empty(),"{s}")}
+        assert!(get("// pri",Lang::C).1.is_empty());assert!(get("a // pri",Lang::Python).1.iter().any(|r|r.name=="print"));
+    }
+    #[test]fn insertion_and_existing_parenthesis(){
+        let s="pri";let (r,v)=get(s,Lang::Python);let i=v.iter().find(|r|r.name=="print").unwrap();let (out,sel)=insert(s,r,i,Lang::Python).unwrap();assert_eq!(out,"print()");assert_eq!(sel.caret,6);
+        let s="pri(1)";let(r,v)=complete(s,Selection::at(3),Lang::Python,false);assert_eq!(insert(s,r,v.iter().find(|r|r.name=="print").unwrap(),Lang::Python).unwrap().0,"print(1)");
+    }
+    #[test]fn c_include_and_go_import(){
+        let s="int main(){\npri";let(r,v)=get(s,Lang::C);let(o,_)=insert(s,r,v.iter().find(|r|r.name=="printf").unwrap(),Lang::C).unwrap();assert!(o.starts_with("#include <stdio.h>\n"));
+        let s="package main\nfunc main(){fmt.Pr";let(r,v)=get(s,Lang::Go);let(o,_)=insert(s,r,v.iter().find(|r|r.name=="Println").unwrap(),Lang::Go).unwrap();assert!(o.contains("import \"fmt\""));assert!(o.contains("fmt.Println()"));
+    }
+}

@@ -1,0 +1,2882 @@
+[
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "print",
+    "signature": "print(*objects, sep=' ', end='\\n')",
+    "description": "値を表示する",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "input",
+    "signature": "input(prompt='')",
+    "description": "標準入力から1行読む",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "range",
+    "signature": "range(start, stop, step=1)",
+    "description": "整数の範囲",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "len",
+    "signature": "len(obj)",
+    "description": "要素数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "int",
+    "signature": "int(x=0, base=10)",
+    "description": "整数へ変換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "float",
+    "signature": "float(x=0)",
+    "description": "浮動小数点数へ変換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "str",
+    "signature": "str(obj='')",
+    "description": "文字列へ変換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "list",
+    "signature": "list(iterable=())",
+    "description": "リストを作る",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "dict",
+    "signature": "dict(**kwargs)",
+    "description": "辞書を作る",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "set",
+    "signature": "set(iterable=())",
+    "description": "集合を作る",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "tuple",
+    "signature": "tuple(iterable=())",
+    "description": "タプルを作る",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "enumerate",
+    "signature": "enumerate(iterable, start=0)",
+    "description": "番号と要素の組",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "zip",
+    "signature": "zip(*iterables)",
+    "description": "複数の反復可能オブジェクトをまとめる",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "sorted",
+    "signature": "sorted(iterable, key=None, reverse=False)",
+    "description": "並べ替えたリスト",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "sum",
+    "signature": "sum(iterable, start=0)",
+    "description": "合計",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "min",
+    "signature": "min(iterable, key=None)",
+    "description": "最小値",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "max",
+    "signature": "max(iterable, key=None)",
+    "description": "最大値",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "abs",
+    "signature": "abs(x)",
+    "description": "絶対値",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "round",
+    "signature": "round(number, ndigits=None)",
+    "description": "丸める",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "pow",
+    "signature": "pow(base, exp, mod=None)",
+    "description": "累乗",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "open",
+    "signature": "open(file, mode='r', encoding=None)",
+    "description": "ファイルを開く",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "map",
+    "signature": "map(function, iterable, ...)",
+    "description": "関数を適用",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "filter",
+    "signature": "filter(function, iterable)",
+    "description": "条件で抽出",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "isinstance",
+    "signature": "isinstance(obj, classinfo)",
+    "description": "型を判定",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "type",
+    "signature": "type(obj)",
+    "description": "型を取得",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "",
+    "name": "help",
+    "signature": "help(obj)",
+    "description": "ヘルプを表示",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "printf",
+    "signature": "int printf(const char *format, ...)",
+    "description": "書式付き出力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "scanf",
+    "signature": "int scanf(const char *format, ...)",
+    "description": "書式付き入力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "puts",
+    "signature": "int puts(const char *s)",
+    "description": "文字列と改行を出力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "putchar",
+    "signature": "int putchar(int c)",
+    "description": "1文字出力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "getchar",
+    "signature": "int getchar(void)",
+    "description": "1文字入力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "fgets",
+    "signature": "char *fgets(char *s, int n, FILE *stream)",
+    "description": "1行読み込む",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "fopen",
+    "signature": "FILE *fopen(const char *filename, const char *mode)",
+    "description": "ファイルを開く",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "fclose",
+    "signature": "int fclose(FILE *stream)",
+    "description": "ファイルを閉じる",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "fprintf",
+    "signature": "int fprintf(FILE *stream, const char *format, ...)",
+    "description": "ファイルへ書式付き出力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "sprintf",
+    "signature": "int sprintf(char *s, const char *format, ...)",
+    "description": "文字列へ書式付き出力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "snprintf",
+    "signature": "int snprintf(char *s, size_t n, const char *format, ...)",
+    "description": "長さを制限して文字列へ出力",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "sscanf",
+    "signature": "int sscanf(const char *s, const char *format, ...)",
+    "description": "文字列を解析",
+    "detail": "stdio.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "malloc",
+    "signature": "void *malloc(size_t size)",
+    "description": "メモリ確保",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "calloc",
+    "signature": "void *calloc(size_t n, size_t size)",
+    "description": "ゼロ初期化してメモリ確保",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "realloc",
+    "signature": "void *realloc(void *ptr, size_t size)",
+    "description": "メモリ再確保",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "free",
+    "signature": "void free(void *ptr)",
+    "description": "メモリ解放",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "atoi",
+    "signature": "int atoi(const char *s)",
+    "description": "整数へ変換",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "strtol",
+    "signature": "long strtol(const char *s, char **end, int base)",
+    "description": "整数へ変換",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "rand",
+    "signature": "int rand(void)",
+    "description": "擬似乱数",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "srand",
+    "signature": "void srand(unsigned int seed)",
+    "description": "乱数の種",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "abs",
+    "signature": "int abs(int x)",
+    "description": "絶対値",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "exit",
+    "signature": "void exit(int status)",
+    "description": "プログラムを終了",
+    "detail": "stdlib.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "strlen",
+    "signature": "size_t strlen(const char *s)",
+    "description": "文字列のバイト数",
+    "detail": "string.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "strcmp",
+    "signature": "int strcmp(const char *s1, const char *s2)",
+    "description": "文字列比較",
+    "detail": "string.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "strcpy",
+    "signature": "char *strcpy(char *dest, const char *src)",
+    "description": "文字列コピー",
+    "detail": "string.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "strcat",
+    "signature": "char *strcat(char *dest, const char *src)",
+    "description": "文字列連結",
+    "detail": "string.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "memcpy",
+    "signature": "void *memcpy(void *dest, const void *src, size_t n)",
+    "description": "メモリコピー",
+    "detail": "string.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "memset",
+    "signature": "void *memset(void *s, int c, size_t n)",
+    "description": "メモリを設定",
+    "detail": "string.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "sqrt",
+    "signature": "double sqrt(double x)",
+    "description": "平方根",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "pow",
+    "signature": "double pow(double x, double y)",
+    "description": "累乗",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "sin",
+    "signature": "double sin(double x)",
+    "description": "正弦（ラジアン）",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "cos",
+    "signature": "double cos(double x)",
+    "description": "余弦（ラジアン）",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "tan",
+    "signature": "double tan(double x)",
+    "description": "正接（ラジアン）",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "exp",
+    "signature": "double exp(double x)",
+    "description": "指数関数",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "log",
+    "signature": "double log(double x)",
+    "description": "自然対数",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "log10",
+    "signature": "double log10(double x)",
+    "description": "常用対数",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "fabs",
+    "signature": "double fabs(double x)",
+    "description": "絶対値",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "floor",
+    "signature": "double floor(double x)",
+    "description": "切り下げ",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "ceil",
+    "signature": "double ceil(double x)",
+    "description": "切り上げ",
+    "detail": "math.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "time",
+    "signature": "time_t time(time_t *timer)",
+    "description": "現在時刻",
+    "detail": "time.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "clock",
+    "signature": "clock_t clock(void)",
+    "description": "CPU使用時間",
+    "detail": "time.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "isdigit",
+    "signature": "int isdigit(int c)",
+    "description": "数字を判定",
+    "detail": "ctype.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "c",
+    "scope": "",
+    "name": "isalpha",
+    "signature": "int isalpha(int c)",
+    "description": "英字を判定",
+    "detail": "ctype.h",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "String",
+    "signature": "",
+    "description": "",
+    "detail": "java.lang",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "System",
+    "signature": "",
+    "description": "",
+    "detail": "java.lang",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Math",
+    "signature": "",
+    "description": "",
+    "detail": "java.lang",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Integer",
+    "signature": "",
+    "description": "",
+    "detail": "java.lang",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Double",
+    "signature": "",
+    "description": "",
+    "detail": "java.lang",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Scanner",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "ArrayList",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "HashMap",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Arrays",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "List",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Map",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "",
+    "name": "Random",
+    "signature": "",
+    "description": "",
+    "detail": "java.util",
+    "kind": "型",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "sqrt",
+    "signature": "sqrt(x)",
+    "description": "平方根",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "sin",
+    "signature": "sin(x)",
+    "description": "正弦（ラジアン）",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "cos",
+    "signature": "cos(x)",
+    "description": "余弦（ラジアン）",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "tan",
+    "signature": "tan(x)",
+    "description": "正接（ラジアン）",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "atan2",
+    "signature": "atan2(y, x)",
+    "description": "偏角",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "log",
+    "signature": "log(x, base=e)",
+    "description": "対数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "log10",
+    "signature": "log10(x)",
+    "description": "常用対数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "exp",
+    "signature": "exp(x)",
+    "description": "指数関数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "floor",
+    "signature": "floor(x)",
+    "description": "切り下げ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "ceil",
+    "signature": "ceil(x)",
+    "description": "切り上げ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "radians",
+    "signature": "radians(x)",
+    "description": "度をラジアンへ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "degrees",
+    "signature": "degrees(x)",
+    "description": "ラジアンを度へ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "pi",
+    "signature": "",
+    "description": "円周率",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "math",
+    "name": "e",
+    "signature": "",
+    "description": "自然対数の底",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "random",
+    "name": "random",
+    "signature": "random()",
+    "description": "0以上1未満の乱数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "random",
+    "name": "randint",
+    "signature": "randint(a, b)",
+    "description": "両端を含む整数乱数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "random",
+    "name": "choice",
+    "signature": "choice(seq)",
+    "description": "要素を選ぶ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "random",
+    "name": "shuffle",
+    "signature": "shuffle(x)",
+    "description": "その場で並べ替え",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "random",
+    "name": "uniform",
+    "signature": "uniform(a, b)",
+    "description": "一様乱数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "random",
+    "name": "seed",
+    "signature": "seed(a=None)",
+    "description": "乱数の種",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os",
+    "name": "getcwd",
+    "signature": "getcwd()",
+    "description": "現在の作業ディレクトリ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os",
+    "name": "listdir",
+    "signature": "listdir(path='.')",
+    "description": "ディレクトリ一覧",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os",
+    "name": "mkdir",
+    "signature": "mkdir(path)",
+    "description": "ディレクトリを作る",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os",
+    "name": "makedirs",
+    "signature": "makedirs(name, exist_ok=False)",
+    "description": "親も含めて作成",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os",
+    "name": "path",
+    "signature": "",
+    "description": "パス操作モジュール",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "os.path",
+    "name": "join",
+    "signature": "join(path, *paths)",
+    "description": "パスを連結",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os.path",
+    "name": "exists",
+    "signature": "exists(path)",
+    "description": "存在を確認",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os.path",
+    "name": "basename",
+    "signature": "basename(path)",
+    "description": "ファイル名",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "os.path",
+    "name": "dirname",
+    "signature": "dirname(path)",
+    "description": "親ディレクトリ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "sys",
+    "name": "argv",
+    "signature": "",
+    "description": "コマンドライン引数",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "sys",
+    "name": "exit",
+    "signature": "exit(status=0)",
+    "description": "終了",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "sys",
+    "name": "version",
+    "signature": "",
+    "description": "Pythonバージョン",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "sys",
+    "name": "path",
+    "signature": "",
+    "description": "モジュール検索パス",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "py",
+    "scope": "json",
+    "name": "loads",
+    "signature": "loads(s)",
+    "description": "JSON文字列を解析",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "json",
+    "name": "dumps",
+    "signature": "dumps(obj, ensure_ascii=True, indent=None)",
+    "description": "JSON文字列を生成",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "json",
+    "name": "load",
+    "signature": "load(fp)",
+    "description": "JSONファイルを読む",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "json",
+    "name": "dump",
+    "signature": "dump(obj, fp)",
+    "description": "JSONファイルへ書く",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "time",
+    "name": "sleep",
+    "signature": "sleep(seconds)",
+    "description": "待機",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "time",
+    "name": "time",
+    "signature": "time()",
+    "description": "UNIX時刻",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "time",
+    "name": "perf_counter",
+    "signature": "perf_counter()",
+    "description": "経過時間の計測",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "append",
+    "signature": "append(x)",
+    "description": "末尾に追加",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "extend",
+    "signature": "extend(iterable)",
+    "description": "複数要素を追加",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "insert",
+    "signature": "insert(i, x)",
+    "description": "指定位置に挿入",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "pop",
+    "signature": "pop(index=-1)",
+    "description": "要素を取り出す",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "remove",
+    "signature": "remove(x)",
+    "description": "指定要素を削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "sort",
+    "signature": "sort(key=None, reverse=False)",
+    "description": "その場で並べ替え",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "reverse",
+    "signature": "reverse()",
+    "description": "順序を反転",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "count",
+    "signature": "count(x)",
+    "description": "出現回数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "index",
+    "signature": "index(x)",
+    "description": "位置",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "clear",
+    "signature": "clear()",
+    "description": "全要素を削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "list",
+    "name": "copy",
+    "signature": "copy()",
+    "description": "浅いコピー",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "get",
+    "signature": "get(key, default=None)",
+    "description": "値を取得",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "keys",
+    "signature": "keys()",
+    "description": "キー一覧",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "values",
+    "signature": "values()",
+    "description": "値一覧",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "items",
+    "signature": "items()",
+    "description": "キーと値の組",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "update",
+    "signature": "update(other)",
+    "description": "更新",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "pop",
+    "signature": "pop(key, default)",
+    "description": "削除して取得",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "setdefault",
+    "signature": "setdefault(key, default=None)",
+    "description": "既定値の登録",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "dict",
+    "name": "clear",
+    "signature": "clear()",
+    "description": "全要素を削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "split",
+    "signature": "split(sep=None, maxsplit=-1)",
+    "description": "分割",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "join",
+    "signature": "join(iterable)",
+    "description": "文字列を連結",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "replace",
+    "signature": "replace(old, new, count=-1)",
+    "description": "置換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "strip",
+    "signature": "strip(chars=None)",
+    "description": "両端の文字を除く",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "find",
+    "signature": "find(sub, start=0, end=None)",
+    "description": "部分文字列を検索",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "startswith",
+    "signature": "startswith(prefix)",
+    "description": "先頭一致",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "endswith",
+    "signature": "endswith(suffix)",
+    "description": "末尾一致",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "lower",
+    "signature": "lower()",
+    "description": "小文字へ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "upper",
+    "signature": "upper()",
+    "description": "大文字へ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "py",
+    "scope": "str",
+    "name": "format",
+    "signature": "format(*args, **kwargs)",
+    "description": "書式化",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System",
+    "name": "out",
+    "signature": "",
+    "description": "標準出力",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "System",
+    "name": "err",
+    "signature": "",
+    "description": "標準エラー出力",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "System",
+    "name": "in",
+    "signature": "",
+    "description": "標準入力",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "System",
+    "name": "currentTimeMillis",
+    "signature": "currentTimeMillis()",
+    "description": "現在時刻（ミリ秒）",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System",
+    "name": "nanoTime",
+    "signature": "nanoTime()",
+    "description": "時間計測",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System",
+    "name": "exit",
+    "signature": "exit(int status)",
+    "description": "終了",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System.out",
+    "name": "println",
+    "signature": "println(Object x)",
+    "description": "値と改行を出力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System.out",
+    "name": "print",
+    "signature": "print(Object x)",
+    "description": "値を出力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System.out",
+    "name": "printf",
+    "signature": "printf(String format, Object... args)",
+    "description": "書式付き出力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "sqrt",
+    "signature": "sqrt(double a)",
+    "description": "平方根",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "pow",
+    "signature": "pow(double a, double b)",
+    "description": "累乗",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "sin",
+    "signature": "sin(double a)",
+    "description": "正弦",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "cos",
+    "signature": "cos(double a)",
+    "description": "余弦",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "tan",
+    "signature": "tan(double a)",
+    "description": "正接",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "abs",
+    "signature": "abs(double a)",
+    "description": "絶対値",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "max",
+    "signature": "max(double a, double b)",
+    "description": "最大値",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "min",
+    "signature": "min(double a, double b)",
+    "description": "最小値",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "random",
+    "signature": "random()",
+    "description": "0以上1未満の乱数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "PI",
+    "signature": "",
+    "description": "円周率",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "Math",
+    "name": "E",
+    "signature": "",
+    "description": "自然対数の底",
+    "detail": "",
+    "kind": "メンバー",
+    "call": false
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "length",
+    "signature": "length()",
+    "description": "UTF-16コード単位数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "charAt",
+    "signature": "charAt(int index)",
+    "description": "指定位置の文字",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "substring",
+    "signature": "substring(int beginIndex, int endIndex)",
+    "description": "部分文字列",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "equals",
+    "signature": "equals(Object other)",
+    "description": "内容を比較",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "split",
+    "signature": "split(String regex)",
+    "description": "分割",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "replace",
+    "signature": "replace(CharSequence target, CharSequence replacement)",
+    "description": "置換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "contains",
+    "signature": "contains(CharSequence s)",
+    "description": "部分文字列を含むか",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "trim",
+    "signature": "trim()",
+    "description": "両端の空白を除く",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "toUpperCase",
+    "signature": "toUpperCase()",
+    "description": "大文字へ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "String",
+    "name": "toLowerCase",
+    "signature": "toLowerCase()",
+    "description": "小文字へ",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Scanner",
+    "name": "nextInt",
+    "signature": "nextInt()",
+    "description": "整数入力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Scanner",
+    "name": "nextDouble",
+    "signature": "nextDouble()",
+    "description": "実数入力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Scanner",
+    "name": "nextLine",
+    "signature": "nextLine()",
+    "description": "1行入力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Scanner",
+    "name": "next",
+    "signature": "next()",
+    "description": "次のトークン",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Scanner",
+    "name": "hasNext",
+    "signature": "hasNext()",
+    "description": "次の入力があるか",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Scanner",
+    "name": "close",
+    "signature": "close()",
+    "description": "閉じる",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "add",
+    "signature": "add(E e)",
+    "description": "要素追加",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "get",
+    "signature": "get(int index)",
+    "description": "要素取得",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "set",
+    "signature": "set(int index, E element)",
+    "description": "要素更新",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "remove",
+    "signature": "remove(int index)",
+    "description": "要素削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "size",
+    "signature": "size()",
+    "description": "要素数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "clear",
+    "signature": "clear()",
+    "description": "全削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "ArrayList",
+    "name": "contains",
+    "signature": "contains(Object o)",
+    "description": "要素が含まれるか",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Integer",
+    "name": "parseInt",
+    "signature": "parseInt(String s)",
+    "description": "整数へ変換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Integer",
+    "name": "toString",
+    "signature": "toString(int i)",
+    "description": "文字列へ変換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Double",
+    "name": "parseDouble",
+    "signature": "parseDouble(String s)",
+    "description": "実数へ変換",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Arrays",
+    "name": "sort",
+    "signature": "sort(int[] a)",
+    "description": "配列をソート",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "Arrays",
+    "name": "toString",
+    "signature": "toString(int[] a)",
+    "description": "配列の文字列表現",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Println",
+    "signature": "Println(a ...any) (n int, err error)",
+    "description": "値を表示し改行する",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Print",
+    "signature": "Print(a ...any) (n int, err error)",
+    "description": "値を表示する",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Printf",
+    "signature": "Printf(format string, a ...any) (n int, err error)",
+    "description": "書式付き出力",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Sprintf",
+    "signature": "Sprintf(format string, a ...any) string",
+    "description": "書式付き文字列を作る",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Scan",
+    "signature": "Scan(a ...any) (n int, err error)",
+    "description": "標準入力から値を読み取る",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Scanln",
+    "signature": "Scanln(a ...any) (n int, err error)",
+    "description": "標準入力から値を読み取る",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Scanf",
+    "signature": "Scanf(format string, a ...any) (n int, err error)",
+    "description": "書式に従って入力する",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "fmt",
+    "name": "Errorf",
+    "signature": "Errorf(format string, a ...any) error",
+    "description": "エラー値を作る",
+    "detail": "fmt",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Sqrt",
+    "signature": "Sqrt(x float64) float64",
+    "description": "平方根",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Pow",
+    "signature": "Pow(x, y float64) float64",
+    "description": "累乗",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Sin",
+    "signature": "Sin(x float64) float64",
+    "description": "正弦（ラジアン）",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Cos",
+    "signature": "Cos(x float64) float64",
+    "description": "余弦（ラジアン）",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Tan",
+    "signature": "Tan(x float64) float64",
+    "description": "正接",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Abs",
+    "signature": "Abs(x float64) float64",
+    "description": "絶対値",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Floor",
+    "signature": "Floor(x float64) float64",
+    "description": "切り下げ",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Ceil",
+    "signature": "Ceil(x float64) float64",
+    "description": "切り上げ",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Round",
+    "signature": "Round(x float64) float64",
+    "description": "丸める",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Log",
+    "signature": "Log(x float64) float64",
+    "description": "自然対数",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Exp",
+    "signature": "Exp(x float64) float64",
+    "description": "指数関数",
+    "detail": "math",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "Pi",
+    "signature": "",
+    "description": "円周率",
+    "detail": "math",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "math",
+    "name": "E",
+    "signature": "",
+    "description": "自然対数の底",
+    "detail": "math",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "Split",
+    "signature": "Split(s, sep string) []string",
+    "description": "文字列を分割",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "Join",
+    "signature": "Join(elems []string, sep string) string",
+    "description": "文字列を連結",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "Contains",
+    "signature": "Contains(s, substr string) bool",
+    "description": "部分文字列を含むか",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "ReplaceAll",
+    "signature": "ReplaceAll(s, old, new string) string",
+    "description": "すべて置換",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "TrimSpace",
+    "signature": "TrimSpace(s string) string",
+    "description": "前後の空白を除く",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "ToUpper",
+    "signature": "ToUpper(s string) string",
+    "description": "大文字に変換",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "ToLower",
+    "signature": "ToLower(s string) string",
+    "description": "小文字に変換",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "HasPrefix",
+    "signature": "HasPrefix(s, prefix string) bool",
+    "description": "先頭一致",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "Repeat",
+    "signature": "Repeat(s string, count int) string",
+    "description": "文字列を繰り返す",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strings",
+    "name": "Fields",
+    "signature": "Fields(s string) []string",
+    "description": "空白で分割",
+    "detail": "strings",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strconv",
+    "name": "Atoi",
+    "signature": "Atoi(s string) (int, error)",
+    "description": "文字列を整数へ変換",
+    "detail": "strconv",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strconv",
+    "name": "Itoa",
+    "signature": "Itoa(i int) string",
+    "description": "整数を文字列へ変換",
+    "detail": "strconv",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strconv",
+    "name": "ParseFloat",
+    "signature": "ParseFloat(s string, bitSize int) (float64, error)",
+    "description": "文字列を実数へ変換",
+    "detail": "strconv",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strconv",
+    "name": "ParseInt",
+    "signature": "ParseInt(s string, base, bitSize int) (int64, error)",
+    "description": "文字列を整数へ変換",
+    "detail": "strconv",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "strconv",
+    "name": "FormatFloat",
+    "signature": "FormatFloat(f float64, fmt byte, prec, bitSize int) string",
+    "description": "実数を文字列へ変換",
+    "detail": "strconv",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "Args",
+    "signature": "",
+    "description": "コマンドライン引数",
+    "detail": "os",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "Stdin",
+    "signature": "",
+    "description": "標準入力",
+    "detail": "os",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "Stdout",
+    "signature": "",
+    "description": "標準出力",
+    "detail": "os",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "ReadFile",
+    "signature": "ReadFile(name string) ([]byte, error)",
+    "description": "ファイルを読む",
+    "detail": "os",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "WriteFile",
+    "signature": "WriteFile(name string, data []byte, perm FileMode) error",
+    "description": "ファイルへ書く",
+    "detail": "os",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "Open",
+    "signature": "Open(name string) (*File, error)",
+    "description": "ファイルを開く",
+    "detail": "os",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "Exit",
+    "signature": "Exit(code int)",
+    "description": "終了する",
+    "detail": "os",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "os",
+    "name": "Getenv",
+    "signature": "Getenv(key string) string",
+    "description": "環境変数を読む",
+    "detail": "os",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "time",
+    "name": "Now",
+    "signature": "Now() Time",
+    "description": "現在時刻",
+    "detail": "time",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "time",
+    "name": "Sleep",
+    "signature": "Sleep(d Duration)",
+    "description": "指定時間待つ",
+    "detail": "time",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "time",
+    "name": "Since",
+    "signature": "Since(t Time) Duration",
+    "description": "経過時間",
+    "detail": "time",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "time",
+    "name": "Second",
+    "signature": "",
+    "description": "1秒",
+    "detail": "time",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "time",
+    "name": "Millisecond",
+    "signature": "",
+    "description": "1ミリ秒",
+    "detail": "time",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "time",
+    "name": "Minute",
+    "signature": "",
+    "description": "1分",
+    "detail": "time",
+    "kind": "定数",
+    "call": false
+  },
+  {
+    "lang": "go",
+    "scope": "rand",
+    "name": "Intn",
+    "signature": "Intn(n int) int",
+    "description": "0以上n未満の整数乱数",
+    "detail": "math/rand",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "rand",
+    "name": "Float64",
+    "signature": "Float64() float64",
+    "description": "0以上1未満の実数乱数",
+    "detail": "math/rand",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "rand",
+    "name": "Shuffle",
+    "signature": "Shuffle(n int, swap func(i, j int))",
+    "description": "順序をランダム化",
+    "detail": "math/rand",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "sort",
+    "name": "Ints",
+    "signature": "Ints(x []int)",
+    "description": "整数スライスを昇順に並べ替える",
+    "detail": "sort",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "sort",
+    "name": "Strings",
+    "signature": "Strings(x []string)",
+    "description": "文字列を並べ替える",
+    "detail": "sort",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "sort",
+    "name": "Slice",
+    "signature": "Slice(x any, less func(i, j int) bool)",
+    "description": "指定条件で並べ替える",
+    "detail": "sort",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "bufio",
+    "name": "NewScanner",
+    "signature": "NewScanner(r io.Reader) *Scanner",
+    "description": "入力を行などに分けて読む",
+    "detail": "bufio",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "bufio",
+    "name": "NewReader",
+    "signature": "NewReader(rd io.Reader) *Reader",
+    "description": "バッファ付き入力を作る",
+    "detail": "bufio",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "bufio",
+    "name": "NewWriter",
+    "signature": "NewWriter(w io.Writer) *Writer",
+    "description": "バッファ付き出力を作る",
+    "detail": "bufio",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "errors",
+    "name": "New",
+    "signature": "New(text string) error",
+    "description": "エラーを作る",
+    "detail": "errors",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "errors",
+    "name": "Is",
+    "signature": "Is(err, target error) bool",
+    "description": "エラーが一致するか",
+    "detail": "errors",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "json",
+    "name": "Marshal",
+    "signature": "Marshal(v any) ([]byte, error)",
+    "description": "JSONへ変換",
+    "detail": "encoding/json",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "json",
+    "name": "Unmarshal",
+    "signature": "Unmarshal(data []byte, v any) error",
+    "description": "JSONを読み取る",
+    "detail": "encoding/json",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "utf8",
+    "name": "RuneCountInString",
+    "signature": "RuneCountInString(s string) int",
+    "description": "文字（ルーン）の数を数える",
+    "detail": "unicode/utf8",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "utf8",
+    "name": "ValidString",
+    "signature": "ValidString(s string) bool",
+    "description": "UTF-8として正しいか",
+    "detail": "unicode/utf8",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "len",
+    "signature": "len(v) int",
+    "description": "長さ・要素数",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "cap",
+    "signature": "cap(v) int",
+    "description": "容量",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "append",
+    "signature": "append(slice, elems...)",
+    "description": "スライスに要素を追加",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "make",
+    "signature": "make(T, size) T",
+    "description": "スライス・マップ・チャネルを作る",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "new",
+    "signature": "new(T) *T",
+    "description": "値を確保しポインタを返す",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "copy",
+    "signature": "copy(dst, src) int",
+    "description": "スライスの要素をコピー",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "delete",
+    "signature": "delete(m, key)",
+    "description": "マップから削除",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "clear",
+    "signature": "clear(t)",
+    "description": "マップやスライスの要素を消去",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "close",
+    "signature": "close(ch)",
+    "description": "チャネルを閉じる",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "panic",
+    "signature": "panic(v any)",
+    "description": "異常終了を開始",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "recover",
+    "signature": "recover() any",
+    "description": "panicから回復",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "min",
+    "signature": "min(x, y, ...)",
+    "description": "最小値",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "max",
+    "signature": "max(x, y, ...)",
+    "description": "最大値",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "print",
+    "signature": "print(args...)",
+    "description": "簡易出力",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "go",
+    "scope": "",
+    "detail": "",
+    "name": "println",
+    "signature": "println(args...)",
+    "description": "簡易出力と改行",
+    "kind": "組み込み関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System.err",
+    "name": "println",
+    "signature": "println(Object x)",
+    "description": "値と改行を出力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System.err",
+    "name": "print",
+    "signature": "print(Object x)",
+    "description": "値を出力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "System.err",
+    "name": "printf",
+    "signature": "printf(String format, Object... args)",
+    "description": "書式付き出力",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "add",
+    "signature": "add(E e)",
+    "description": "要素追加",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "get",
+    "signature": "get(int index)",
+    "description": "要素取得",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "set",
+    "signature": "set(int index, E element)",
+    "description": "要素更新",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "remove",
+    "signature": "remove(int index)",
+    "description": "要素削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "size",
+    "signature": "size()",
+    "description": "要素数",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "clear",
+    "signature": "clear()",
+    "description": "全削除",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  },
+  {
+    "lang": "java",
+    "scope": "List",
+    "name": "contains",
+    "signature": "contains(Object o)",
+    "description": "要素が含まれるか",
+    "detail": "",
+    "kind": "関数",
+    "call": true
+  }
+]
