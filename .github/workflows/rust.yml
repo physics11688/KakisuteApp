@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Linux GUI dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libxext-dev libfontconfig1-dev fonts-noto-cjk xvfb xauth xdotool libgl1-mesa-dri
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libxext-dev libfontconfig1-dev fonts-noto-cjk xvfb xauth xdotool libgl1-mesa-dri imagemagick
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
@@ -35,6 +35,9 @@ jobs:
               if [ -f "$ready/ready" ] && xdotool search --onlyvisible --pid "$pid" --name Kakisute >/dev/null 2>&1; then
                 sleep 2
                 kill -0 "$pid"
+                window=$(xdotool search --onlyvisible --pid "$pid" --name Kakisute | head -n 1)
+                mkdir -p ui-preview
+                import -window "$window" ui-preview/KakisuteRust-dark.png
                 exit 0
               fi
               sleep 0.2
@@ -42,6 +45,12 @@ jobs:
             echo "Native editor did not become ready" >&2
             exit 1
           '
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: KakisuteRust-UI-preview
+          path: ui-preview/*.png
+          if-no-files-found: error
       - name: Record executable size
         shell: bash
         run: |
@@ -57,3 +66,69 @@ jobs:
             target/release/KakisuteRust.exe
           if-no-files-found: error
 
+
+  publish-windows-preview:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rust-rewrite'
+    needs: native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: rust-preview-publication
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -n 1)
+          test -n "$version"
+          tag="rust-v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: KakisuteRust-Windows
+          path: release
+      - name: Publish verified Windows preview
+        if: steps.version.outputs.publish == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python - <<'PY'
+          import struct
+          from pathlib import Path
+          data = Path("release/KakisuteRust.exe").read_bytes()
+          assert data[:2] == b"MZ"
+          pe = struct.unpack_from("<I", data, 0x3c)[0]
+          assert data[pe:pe+4] == b"PE\0\0"
+          assert struct.unpack_from("<H", data, pe+4)[0] == 0x8664
+          assert struct.unpack_from("<H", data, pe+24+68)[0] == 2
+          PY
+          (cd release && sha256sum KakisuteRust.exe > SHA256SUMS.txt)
+          cat > release-notes.md <<EOF
+          ## Rust ネイティブ版プレビュー
+
+          Windows x64用。KakisuteRust.exeをダウンロードして起動してください。
+          Rust / Cargo / Visual Studio Build Tools / ブラウザは不要です。
+          3テーマ、整理したツールバー、画面幅に応じた左右・上下配置、下部の標準入力欄を採用。
+          クリアは確認なし、Undoで復元できます。
+
+          一部のGo版機能は未移植です。コード署名なし。各言語の処理系は別途必要です。
+          検証済みソース: $GITHUB_SHA
+          CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+          gh release create "$TAG" release/KakisuteRust.exe release/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Kakisute Rust ${TAG#rust-v} Preview (Windows x64)" \
+            --prerelease --latest=false --notes-file release-notes.md

@@ -56,7 +56,7 @@ cargo test
 cargo build --release
 ~~~
 
-通常CIではRustのみをビルドし、3 OSのテスト・リリースビルド・バイナリ容量とLinuxの実ウィンドウ起動（Xvfb）を検査します。Linuxでは `libxkbcommon-x11-0`（X11のキーボード処理）も必要です。
+通常CIではRustのみをビルドし、3 OSのテスト・リリースビルド・バイナリ容量とLinuxの実ウィンドウ起動（Xvfb）を検査します。UIの実際のスクリーンショットは Actions の `KakisuteRust-UI-preview` アーティファクトに保存します。全テスト成功後、新しいCargoバージョンのWindows x64プレリリースを公開します（既存リリースは上書きしません）。Linuxでは `libxkbcommon-x11-0`（X11のキーボード処理）も必要です。
 
 ### 性能比較
 
