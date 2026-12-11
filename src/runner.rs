@@ -289,3 +289,21 @@ mod transcript_tests{
         assert_eq!(o.transcript(),"warning\n日");
     }
 }
+
+#[cfg(test)]
+mod diagnostic_integration_tests{
+    use super::*;
+    #[test] fn java_real_compilation_error(){
+        if find_executable("java").is_none(){return}
+        let code="public class Main {\n public static void main(String[] args) {\n System.out.println(\"Hello\n\");\n }\n}\n";
+        let j=Job::start(Lang::Java,code.into(),String::new(),false,false);
+        let start=std::time::Instant::now();
+        while !j.done()&&start.elapsed()<Duration::from_secs(50){thread::sleep(Duration::from_millis(20))}
+        assert!(j.done());
+        let out=j.output.lock().unwrap();
+        let stderr=decode(&out.stderr);
+        let d=crate::diagnostic::parse(&stderr,&out.info);
+        assert!(d.iter().any(|d|d.line==3&&d.help.contains("引用符")),"{stderr}\n{}",out.info);
+        assert!(!d.iter().any(|d|d.help.contains("PATH")));
+    }
+}

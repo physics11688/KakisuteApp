@@ -265,6 +265,9 @@ impl App{
             });
         }
         let mut jump=None;
+        if !self.diagnostics.is_empty()&&self.settings.drafts[self.run_lang.index()]!=self.run_source{
+            ui.label(RichText::new("コード変更前の診断です。再検査してください。").color(p.muted).small());
+        }
         let height=(ui.available_height()-48.).max(25.);
         egui::ScrollArea::vertical().id_salt("console-text").stick_to_bottom(true).max_height(height).auto_shrink([false,false]).show(ui,|ui|{
             if self.show_raw||self.diagnostics.is_empty(){

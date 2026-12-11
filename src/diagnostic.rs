@@ -102,7 +102,7 @@ fn patterns()->&'static Vec<(Regex,&'static str)>{
         (r"式の開始が不正|文ではありません|構文エラー","文法上の誤りです。括弧や記号、直前の行を確認しましょう。"),
         (r"構文解析中にファイルの終わり|ファイルの終わりに達しました","開いた波括弧やブロックが閉じられているか確認しましょう。"),
         (r"初期化されていない|初期化されていない可能性","変数を使う前に値を代入しましょう。"),
-        (r"(?i)undeclared|undefined|not defined","名前が定義されていません。宣言とつづりを確認しましょう。"),
+        (r"(?i)name [\x27\x22].+?[\x27\x22] is not defined|undeclared|undefined|not defined","名前が定義されていません。宣言とつづりを確認しましょう。"),
     ].into_iter().map(|(pattern,help)|(Regex::new(pattern).expect("valid diagnostic regex"),help)).collect())
 }
 pub fn explain(original:&str)->String{
@@ -153,6 +153,8 @@ pub fn parse(stderr:&str,info:&str)->Vec<Diagnostic>{
             let severity=if line.split(':').next().unwrap_or("").ends_with("Warning"){Severity::Warning}else{Severity::Error};
             add(&mut result,severity,py_line,0,line);continue
         }
+        // Java source-file launcher appends a redundant compilation summary.
+        if matches!(line,"error: compilation failed"|"エラー: コンパイルが失敗しました")&&result.iter().any(Diagnostic::is_error){continue}
         if let Some(m)=generic.captures(line){let severity=if matches!(m[1].to_lowercase().as_str(),"warning"|"警告"){Severity::Warning}else{Severity::Error};add(&mut result,severity,0,0,&m[2]);continue}
         if line.starts_with("panic:")||line.contains("undefined reference to")||line.contains("unresolved external symbol")||line.contains("segmentation fault"){add(&mut result,Severity::Error,0,0,line);}
     }
@@ -160,7 +162,7 @@ pub fn parse(stderr:&str,info:&str)->Vec<Diagnostic>{
     // A non-zero exit is not evidence of missing tools. Show infrastructure advice only when explicitly reported.
     if !result.iter().any(Diagnostic::is_error){
         if let Some(message)=info.lines().find_map(|s|s.strip_prefix("エラー: ").or_else(||s.strip_prefix("Error: "))){
-            let help=if message.contains("が見つかりません")||message.contains("実行ファイルが見つかりません"){"必要な処理系が見つかりません。インストールとPATHを確認してください。"}
+            let help=if message.ends_with(" の実行ファイルが見つかりません")||message=="Python 3 が見つかりません。PATHを確認してください。"||message=="GCC / Clang が見つかりません"||message=="Python 3 が見つかりません"{"必要な処理系が見つかりません。インストールとPATHを確認してください。"}
             else if message.contains("タイムアウト"){"検査・コンパイルが制限時間内に終わりませんでした。"}
             else if message.contains("引数の引用符"){"コマンドライン引数の引用符の対応を確認してください。"}
             else{"実行が正常に終了しませんでした。実行結果の最初のエラーを確認してください。"};
@@ -182,7 +184,7 @@ C:\Users\student\AppData\Local\Temp\.tmpAbc\Main.java:4: エラー: 文字列リ
 エラー2個
 エラー: コンパイルが失敗しました"#;
         let d=parse(s,"エラー: 終了コード: exit code: 1");
-        assert_eq!(d[0].line,3);assert_eq!(d[1].line,4);
+        assert_eq!(d.len(),2);assert_eq!(d[0].line,3);assert_eq!(d[1].line,4);
         assert!(d[0].help.contains("引用符"));assert!(!d[0].help.contains("PATH"));
         assert!(d.iter().all(Diagnostic::is_error));
     }
