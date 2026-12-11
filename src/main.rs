@@ -5,6 +5,7 @@ mod appearance;
 mod diagnostic;
 mod completion;
 mod live_check;
+mod shortcuts;
 
 use eframe::egui::{self, Color32, FontId, FontFamily, Key, Modifiers, RichText, TextEdit};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
@@ -90,7 +91,7 @@ struct App{
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:Vec<diagnostic::Diagnostic>,show_raw:bool,run_lang:Lang,run_source:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,show_completion:bool,
     suggestions:Vec<completion::Item>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,ime_active:bool,completion_rect:Option<egui::Rect>,scroll_completion:bool,
-    live:live_check::Live,show_live:bool,force_live:bool,
+    live:live_check::Live,show_live:bool,force_live:bool,show_shortcuts:bool,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
 impl App{
@@ -105,7 +106,7 @@ impl App{
             job:None,revision:u64::MAX,output:String::new(),diagnostics:Vec::new(),show_raw:false,run_lang:Lang::Python,run_source:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
             open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,ime_active:false,completion_rect:None,scroll_completion:false,
-            live:live_check::Live::new(),show_live:false,force_live:false,
+            live:live_check::Live::new(),show_live:false,force_live:false,show_shortcuts:false,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
@@ -217,6 +218,7 @@ impl App{
             seen
         });
         if ime_event||self.ime_active{self.show_completion=false;return}
+        if self.show_shortcuts{return}
         if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Enter)){self.run(false);return}
         if !focused{
             let in_popup=ctx.input(|i|i.pointer.hover_pos().is_some_and(|pos|self.completion_rect.is_some_and(|r|r.contains(pos))));
@@ -427,9 +429,13 @@ impl eframe::App for App{
                         if self.settings.lang!=lang{self.settings.lang=lang;self.restore=true;self.show_completion=false;self.mark_dirty()}
                     }
                 }
-                let args_width=(ui.available_width()-350.).clamp(110.,360.);
+                let args_width=(ui.available_width()-490.).clamp(110.,360.);
                 ui.add(TextEdit::singleline(&mut self.args).hint_text("コマンドライン引数").desired_width(args_width).min_size(egui::vec2(120.,32.)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                if ui.add(appearance::quiet("ショートカット",p)).on_hover_text("使えるキー操作を確認").clicked(){
+                    self.show_shortcuts=true;self.show_completion=false;
+                    ctx.memory_mut(|mem|mem.surrender_focus(self.id()));
+                }
                 let mut theme=self.settings.theme;
                 egui::ComboBox::from_id_salt("theme").width(95.).selected_text(theme.name()).show_ui(ui,|ui|{
                     for t in [Theme::Dark,Theme::Light,Theme::Ocean]{ui.selectable_value(&mut theme,t,t.name());}
@@ -494,7 +500,7 @@ impl eframe::App for App{
                 if ui.add(egui::Button::new(RichText::new(label).color(color).small()).frame(false)).on_hover_text("コード診断を表示").clicked(){self.show_live=true;}
                 ui.separator();ui.label(RichText::new(&self.status).color(p.muted).small());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                    ui.label(RichText::new("UTF-8  ·  Ctrl+Z 戻す  ·  Ctrl+/ コメント").color(p.muted).small());
+                    ui.label(RichText::new("UTF-8").color(p.muted).small());
                 });
             });
         });
@@ -647,6 +653,7 @@ impl eframe::App for App{
                 if let Some(n)=choose{self.accept(n);}
             }else{self.completion_rect=None;}
         });
+        if self.show_shortcuts&&shortcuts::show(ctx,p){self.show_shortcuts=false;self.restore=true;ctx.request_repaint();}
         if next_theme!=self.settings.theme{
             self.settings.theme=next_theme;
             next_theme.apply(ctx);
@@ -666,7 +673,7 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.2.1",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.2.2",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }
 
 #[cfg(test)]

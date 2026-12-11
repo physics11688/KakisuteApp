@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.2.1 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.2.1) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.2.2 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.2.2) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -109,3 +109,7 @@ Pythonの検査はGo版と同じ標準ライブラリ（ast・compile・symtable
 ### v0.2.1
 
 テーマ切り替えと同じ描画フレームで旧テーマの文字色がキャッシュされる不具合を修正しました。テーマ切り替えはフレーム終了時に適用し、構文ハイライトのキャッシュを破棄します。通常文字・記号・キーワードなどの配色と3テーマのエディタ文字色のコントラストを回帰テストで検証します。
+
+### v0.2.2
+
+画面右上の「ショートカット」から、現在実装済みのキー操作を分類して確認できます。Windows/LinuxとmacOSに対応した表記に切り替え、Escまたは閉じるボタンで閉じます。表示中はエディタの独自ショートカットを停止します。
