@@ -161,7 +161,7 @@ impl App{
     fn running(&self)->bool{self.job.as_ref().is_some_and(|j|!j.done())}
     fn run(&mut self,check:bool){
         if self.running(){return}
-        self.output.clear();self.diagnostics.clear();self.revision=u64::MAX;
+        self.output.clear();self.diagnostics.clear();self.revision=u64::MAX;self.status="実行中".into();
         self.job=Some(runner::Job::start(self.settings.lang,self.source().into(),self.args.clone(),self.settings.interactive,check));
     }
     fn refresh_output(&mut self){
@@ -170,9 +170,9 @@ impl App{
             if o.revision!=self.revision{
                 self.revision=o.revision;
                 let stderr=runner::decode(&o.stderr);
-                self.output=runner::decode(&o.stdout);
-                if !stderr.is_empty(){self.output.push_str("\n--- stderr ---\n");self.output.push_str(&stderr)}
-                if !o.info.is_empty(){self.output.push('\n');self.output.push_str(&o.info)}
+                self.output=o.transcript();
+                // Completion and failure belong in the status bar, not the user's program output.
+                if o.done{self.status=o.info.trim().to_owned();if self.status.is_empty(){self.status="完了".into()}}
                 if o.truncated{self.output.push_str("\n[出力上限 1 MiB]")}
                 self.diagnostics=runner::japanese(&stderr,&o.info);
             }
@@ -231,10 +231,10 @@ impl App{
 impl App{
     fn console_ui(&mut self,ui:&mut egui::Ui,p:Palette){
         ui.horizontal(|ui|{
-            ui.label(RichText::new("実行結果").size(16.).strong().color(p.fg));
+            ui.label(RichText::new("実行結果").size(14.).strong().color(p.fg));
             if self.running(){ui.label(RichText::new("● 実行中").color(p.good).small());}
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                if ui.add(appearance::button("消去",p)).clicked(){self.output.clear();self.diagnostics.clear()}
+                if ui.add(appearance::quiet("消去",p)).clicked(){self.output.clear();self.diagnostics.clear()}
             });
         });
         ui.separator();
@@ -242,20 +242,23 @@ impl App{
         let height=(ui.available_height()-48.).max(25.);
         egui::ScrollArea::vertical().id_salt("console-text").stick_to_bottom(true).max_height(height).auto_shrink([false,false]).show(ui,|ui|{
             if self.output.is_empty()&&self.diagnostics.is_empty(){
-                ui.label(RichText::new("「実行」を押すと、ここに結果が表示されます。").color(p.muted).small());
+                ui.label(RichText::new("実行するとここに結果が表示されます").color(p.muted).small());
             }
+            ui.add(egui::Label::new(RichText::new(&self.output).monospace().size(14.).color(p.fg)).selectable(true));
             if !self.diagnostics.is_empty(){
-                ui.label(RichText::new("エラー・警告の日本語解説").strong().color(p.warning));
-                ui.label(&self.diagnostics);ui.separator();
+                ui.add_space(12.);
+                egui::Frame::default().fill(p.surface).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(12)).show(ui,|ui|{
+                    ui.label(RichText::new("エラー・警告の解説").strong().color(p.warning));
+                    ui.add(egui::Label::new(&self.diagnostics).selectable(true));
+                });
             }
-            ui.add(egui::Label::new(RichText::new(&self.output).monospace().size(14.)).selectable(true));
         });
         ui.separator();
         ui.horizontal(|ui|{
             appearance::input_style(ui,p);
             let width=(ui.available_width()-68.).max(75.);
             let r=ui.add(TextEdit::singleline(&mut self.input).hint_text("標準入力 / Python の式").desired_width(width).min_size(egui::vec2(75.,32.)));
-            if ui.add(appearance::accent("送信",p)).clicked()||(r.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter))){
+            if ui.add(appearance::quiet("送信",p)).clicked()||(r.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter))){
                 if let Some(j)=&self.job{
                     if let Err(e)=j.send(self.input.clone()){self.status=e}
                     else{self.input.clear();}
@@ -285,7 +288,7 @@ impl eframe::App for App{
                 appearance::brand(ui,p);
                 ui.add_space(10.);
                 for lang in Lang::ALL{
-                    let button=if self.settings.lang==lang{appearance::accent(lang.name(),p)}else{appearance::button(lang.name(),p)};
+                    let button=if self.settings.lang==lang{appearance::tab(lang.name(),p)}else{appearance::quiet(lang.name(),p)};
                     if ui.add(button).clicked(){
                         if self.settings.lang!=lang{self.settings.lang=lang;self.restore=true;self.show_completion=false;self.mark_dirty()}
                     }
@@ -315,16 +318,16 @@ impl eframe::App for App{
                 if self.settings.lang==Lang::Python&&ui.checkbox(&mut self.settings.interactive,"Python 対話").changed(){self.mark_dirty()}
                 ui.separator();
                 let i=self.index();
-                if ui.add_enabled(self.histories[i].can_undo(),appearance::button("戻す",p)).on_hover_text("Ctrl / Cmd + Z").clicked(){self.undo(false)}
-                if ui.add_enabled(self.histories[i].can_redo(),appearance::button("やり直す",p)).on_hover_text("Ctrl + Y / Cmd + Shift + Z").clicked(){self.undo(true)}
-                if ui.add(appearance::button("カット",p)).on_hover_text("Ctrl / Cmd + X：未選択時は行").clicked(){self.cut(ctx)}
-                if ui.add(appearance::button("// コメント",p)).on_hover_text("Ctrl / Cmd + /").clicked(){self.comment()}
-                if ui.add(appearance::button("貼り付け",p)).clicked(){self.paste()}
-                if ui.add(appearance::button("補完",p)).on_hover_text("Ctrl / Cmd + Space").clicked(){self.complete()}
+                if ui.add_enabled(self.histories[i].can_undo(),appearance::icon_button("戻す",appearance::Glyph::Undo,p)).on_hover_text("Ctrl / Cmd + Z").clicked(){self.undo(false)}
+                if ui.add_enabled(self.histories[i].can_redo(),appearance::icon_button("やり直す",appearance::Glyph::Redo,p)).on_hover_text("Ctrl + Y / Cmd + Shift + Z").clicked(){self.undo(true)}
+                if ui.add(appearance::icon_button("カット",appearance::Glyph::Cut,p)).on_hover_text("Ctrl / Cmd + X：未選択時は行").clicked(){self.cut(ctx)}
+                if ui.add(appearance::quiet("// コメント",p)).on_hover_text("Ctrl / Cmd + /").clicked(){self.comment()}
+                if ui.add(appearance::quiet("貼り付け",p)).clicked(){self.paste()}
                 ui.separator();
-                if ui.add(appearance::button("ファイル",p)).clicked(){self.show_open=!self.show_open}
-                if ui.add(appearance::button("VS Code",p)).clicked(){self.vscode()}
-                if ui.add(appearance::button("クリア",p)).on_hover_text("初期コードに戻す（Undo可能）").clicked(){self.clear()}
+                if ui.add(appearance::quiet("ファイル",p)).clicked(){self.show_open=!self.show_open}
+                if ui.add(appearance::quiet("VS Code",p)).clicked(){self.vscode()}
+                if ui.add(appearance::quiet("クリア",p)).on_hover_text("初期コードに戻す（Undo可能）").clicked(){self.clear()}
+                if ui.add(appearance::quiet("補完",p)).on_hover_text("Ctrl / Cmd + Space").clicked(){self.complete()}
             });
             if self.show_open{
                 ui.horizontal_wrapped(|ui|{
@@ -355,9 +358,9 @@ impl eframe::App for App{
         }
         egui::CentralPanel::default().frame(appearance::panel(p.editor)).show(ctx,|ui|{
             ui.horizontal(|ui|{
-                ui.label(RichText::new(format!("Kakisute_code.{}",self.settings.lang.ext())).color(p.fg).strong());
+                ui.label(RichText::new(format!("Kakisute_code.{}",self.settings.lang.ext())).size(13.).color(p.fg).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                    ui.label(RichText::new("ソースコード").color(p.muted).small());
+                    ui.label(RichText::new(self.settings.lang.name()).color(p.muted).small());
                 });
             });
             ui.separator();
@@ -381,9 +384,9 @@ impl eframe::App for App{
             }
             let rows=before.bytes().filter(|b|*b==b'\n').count()+1;
             let height=ui.available_height().max(1.);
-            let visible_rows=(height/(font*1.45)).floor().max(1.) as usize;
+            let visible_rows=((height-8.)/(font*1.45)).floor().max(1.) as usize;
             let width=ui.available_width();
-            egui::ScrollArea::both().id_salt("editor-scroll").show(ui,|ui|{
+            egui::ScrollArea::both().id_salt("editor-scroll").auto_shrink([false,false]).show(ui,|ui|{
                 ui.horizontal_top(|ui|{
                     // Both gutter and source use exactly the same row height.
                     let digits=rows.to_string().len().max(2);
@@ -392,7 +395,7 @@ impl eframe::App for App{
                     gutter.append(&line_numbers,0.,TextFormat{font_id:FontId::monospace(font),color:p.muted,line_height:Some(font*1.45),..Default::default()});
                     gutter.wrap.max_width=f32::INFINITY;
                     ui.add(egui::Label::new(gutter).selectable(false));
-                    ui.separator();
+                    ui.add_space(8.);
                     let width=(width-ui.spacing().item_spacing.x*2.-(digits as f32+2.)*font*0.65).max(100.);
                     let cache=&mut self.layout_cache;
                     let mut layouter=|ui:&egui::Ui,text:&str,_width:f32|{
@@ -426,5 +429,5 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.1.2",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.1.3",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }

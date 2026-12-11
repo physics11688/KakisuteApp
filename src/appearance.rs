@@ -29,7 +29,7 @@ impl Theme {
         ctx.set_theme(mode);
         let mut style=(*ctx.style()).clone();
         style.spacing.item_spacing=Vec2::new(6.,6.);
-        style.spacing.button_padding=Vec2::new(10.,5.);
+        style.spacing.button_padding=Vec2::new(10.,6.);
         style.spacing.interact_size=Vec2::new(36.,32.);
         style.spacing.window_margin=Margin::same(12);
         style.text_styles.insert(TextStyle::Body,FontId::proportional(14.));
@@ -56,7 +56,7 @@ impl Theme {
             widget.weak_bg_fill=p.control;
             widget.bg_stroke=Stroke::new(1.,p.border);
             widget.fg_stroke=Stroke::new(1.,p.fg);
-            widget.corner_radius=CornerRadius::same(6);
+            widget.corner_radius=CornerRadius::same(7);
             widget.expansion=0.;
         }
         v.widgets.hovered.bg_fill=p.hover;
@@ -89,7 +89,7 @@ pub fn brand(ui:&mut egui::Ui,p:Palette){
     painter.line_segment([pt(8.,7.),pt(8.,20.)],stroke);
     painter.line_segment([pt(8.,14.),pt(17.,7.)],stroke);
     painter.line_segment([pt(10.,13.),pt(18.,20.)],stroke);
-    ui.label(egui::RichText::new("書き捨て.app").size(18.).strong().color(p.fg));
+    ui.label(egui::RichText::new("書き捨て.app").size(17.).strong().color(p.fg));
 }
 
 pub fn bar(fill:Color32)->egui::Frame{
@@ -121,4 +121,20 @@ mod tests{
             }
         }
     }
+}
+
+// Quiet actions use a flat surface; only the primary action is filled.
+pub fn quiet(label:&str,p:Palette)->egui::Button<'_>{
+    egui::Button::new(egui::RichText::new(label).color(p.fg).size(13.))
+        .stroke(Stroke::NONE).fill(p.background).min_size(Vec2::new(32.,32.))
+}
+pub fn tab(label:&str,p:Palette)->egui::Button<'_>{
+    egui::Button::new(egui::RichText::new(label).color(p.good).size(13.).strong())
+        .fill(p.surface).stroke(Stroke::new(1.,p.accent)).min_size(Vec2::new(36.,32.))
+}
+pub enum Glyph{Undo,Redo,Cut}
+pub fn icon_button<'a>(label:&'a str,glyph:Glyph,p:Palette)->egui::Button<'a>{
+    let symbol=match glyph{Glyph::Undo=>"↶",Glyph::Redo=>"↷",Glyph::Cut=>"✂"};
+    egui::Button::new(egui::RichText::new(format!("{symbol}  {label}")).color(p.fg).size(13.))
+        .stroke(Stroke::NONE).fill(p.background).min_size(Vec2::new(32.,32.))
 }

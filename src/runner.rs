@@ -2,12 +2,38 @@ use crate::editor::Lang;
 use std::{io::{self,Read,Write},path::{Path,PathBuf},process::{Command,Child,Stdio},sync::{Arc,Mutex,mpsc,atomic::{AtomicBool,Ordering}},thread,time::Duration};
 const LIMIT:usize=1024*1024;
 #[derive(Default)]
-pub struct Output { pub stdout:Vec<u8>,pub stderr:Vec<u8>,pub info:String,pub revision:u64,pub done:bool,pub truncated:bool }
+pub struct Output { pub stdout:Vec<u8>,pub stderr:Vec<u8>,pub info:String,pub revision:u64,pub done:bool,pub truncated:bool,order:Vec<(bool,usize,usize)> }
 impl Output{
     fn append(&mut self,err:bool,data:&[u8]){
         let left=LIMIT.saturating_sub(self.stdout.len()+self.stderr.len());
         if data.len()>left&&!self.truncated{self.truncated=true;self.revision+=1}
-        if left>0{let dst=if err{&mut self.stderr}else{&mut self.stdout};dst.extend_from_slice(&data[..left.min(data.len())]);self.revision+=1}
+        if left>0&&!data.is_empty(){
+            let dst=if err{&mut self.stderr}else{&mut self.stdout};
+            let start=dst.len();dst.extend_from_slice(&data[..left.min(data.len())]);let end=dst.len();
+            if let Some(last)=self.order.last_mut().filter(|last|last.0==err&&last.2==start){last.2=end}
+            else{self.order.push((err,start,end))}
+            self.revision+=1;
+        }
+    }
+    pub fn transcript(&self)->String{
+        // Decode chunks in stream order. Retain an incomplete UTF-8 sequence
+        // until the next chunk from that stream; don't split Japanese characters.
+        let mut text=String::new();
+        let mut pending=[Vec::<u8>::new(),Vec::<u8>::new()];
+        for &(err,start,end) in &self.order{
+            let i=usize::from(err);let stream=if err{&self.stderr}else{&self.stdout};
+            let bytes=&mut pending[i];bytes.extend_from_slice(&stream[start..end]);
+            match std::str::from_utf8(bytes){
+                Ok(s)=>{text.push_str(s);bytes.clear();}
+                Err(e) if e.error_len().is_none()=>{
+                    let n=e.valid_up_to();text.push_str(std::str::from_utf8(&bytes[..n]).unwrap_or(""));
+                    bytes.drain(..n);
+                }
+                Err(_)=>{text.push_str(&decode(bytes));bytes.clear();}
+            }
+        }
+        if self.done{for bytes in pending{if !bytes.is_empty(){text.push_str(&decode(&bytes))}}}
+        text
     }
     fn log(&mut self,msg:&str){self.info.push_str(msg);self.info.push('\n');self.revision+=1}
 }
@@ -36,7 +62,7 @@ impl Job{
             let result=run(lang,&code,&args,interactive,check,&out,&halt,&rx);
             let mut o=out.lock().unwrap();
             if halt.load(Ordering::Relaxed){o.log("■ 停止しました")}
-            else if let Err(e)=result{o.log(&format!("Error: {e}"))}
+            else if let Err(e)=result{o.log(&format!("エラー: {e}"))}
             else{o.log("✓ 完了")}
             o.done=true;
         });
@@ -210,7 +236,7 @@ pub fn japanese(stderr:&str,info:&str)->String{
         result.push(format!("{help}\n原文: {line}"));
         if result.len()>=30{break}
     }
-    if result.is_empty()&&info.contains("Error:"){result.push("処理に失敗しました。処理系のインストール・PATHや、実行結果を確認してください。".into())}
+    if result.is_empty()&&(info.contains("Error:")||info.contains("エラー:")){result.push("処理に失敗しました。処理系のインストール・PATHや、実行結果を確認してください。".into())}
     result.join("\n\n")
 }
 pub fn save_source(dir:&Path,lang:Lang,code:&str)->io::Result<PathBuf>{
@@ -262,5 +288,21 @@ mod regression_tests{
         let start=std::time::Instant::now();
         while !j.done()&&start.elapsed()<Duration::from_secs(8){thread::sleep(Duration::from_millis(20));}
         assert!(j.done());assert!(j.output.lock().unwrap().info.contains("停止"));
+    }
+}
+
+#[cfg(test)]
+mod transcript_tests{
+    use super::*;
+    #[test] fn combines_output_without_technical_headers(){
+        let mut o=Output::default();
+        o.append(false,b"one\n");o.append(true,b"warning\n");o.append(false,b"two\n");
+        assert_eq!(o.transcript(),"one\nwarning\ntwo\n");
+        assert_eq!(o.stderr,b"warning\n");
+    }
+    #[test] fn split_utf8_survives_interleaving(){
+        let mut o=Output::default();let s="日".as_bytes();
+        o.append(false,&s[..2]);o.append(true,b"warning\n");o.append(false,&s[2..]);
+        assert_eq!(o.transcript(),"warning\n日");
     }
 }

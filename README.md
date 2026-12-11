@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.1.2 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.2) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.1.3 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.3) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -71,3 +71,7 @@ cargo build --release
 ### v0.1.2 UI修正
 
 OS側のテーマ設定で白いボタンや黒いコード文字が混在しないよう、アプリの選択テーマを明示し、両方のeguiスタイルに選択色を適用します。通常文字の色を明示し、ツールバーは可能な限り1段にまとめ、コマンドライン引数をヘッダーに移動しました。
+
+### v0.1.3
+
+標準出力・標準エラーを一つの実行結果として受信順に表示します（別々のパイプのため厳密な書き込み順は保証されません）。stderrの見出しは廃止し、日本語解説は保持。実行終了の情報はステータス欄に分離。操作ボタンの枠線を減らし、実行ボタンを主役にしたフラットなツールバーに変更しました。
