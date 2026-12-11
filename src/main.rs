@@ -2,6 +2,7 @@
 mod editor;
 mod runner;
 mod appearance;
+mod diagnostic;
 
 use eframe::egui::{self, Color32, FontId, FontFamily, Key, Modifiers, RichText, TextEdit};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
@@ -84,7 +85,7 @@ fn layout_code(text:&str,lang:Lang,font:f32,theme:Theme,fg:Color32)->LayoutJob{
 }
 struct App{
     settings:Settings,dir:PathBuf,histories:[History;4],selections:[Selection;4],
-    restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:String,
+    restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:Vec<diagnostic::Diagnostic>,show_raw:bool,run_lang:Lang,run_source:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,show_completion:bool,
     suggestions:Vec<String>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
@@ -98,7 +99,7 @@ impl App{
         let has_font=setup_fonts(&cc.egui_ctx);settings.theme.apply(&cc.egui_ctx);
         let selections=std::array::from_fn(|i|Selection::at(settings.drafts[i].chars().count()));
         Self{settings,dir,histories:std::array::from_fn(|_|History::default()),selections,restore:true,dirty:None,
-            job:None,revision:u64::MAX,output:String::new(),diagnostics:String::new(),args:String::new(),input:String::new(),
+            job:None,revision:u64::MAX,output:String::new(),diagnostics:Vec::new(),show_raw:false,run_lang:Lang::Python,run_source:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
             open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
@@ -161,7 +162,7 @@ impl App{
     fn running(&self)->bool{self.job.as_ref().is_some_and(|j|!j.done())}
     fn run(&mut self,check:bool){
         if self.running(){return}
-        self.output.clear();self.diagnostics.clear();self.revision=u64::MAX;self.status="実行中".into();
+        self.output.clear();self.diagnostics.clear();self.revision=u64::MAX;self.status="実行中".into();self.show_raw=false;self.run_lang=self.settings.lang;self.run_source=self.source().to_owned();
         self.job=Some(runner::Job::start(self.settings.lang,self.source().into(),self.args.clone(),self.settings.interactive,check));
     }
     fn refresh_output(&mut self){
@@ -174,7 +175,7 @@ impl App{
                 // Completion and failure belong in the status bar, not the user's program output.
                 if o.done{self.status=o.info.trim().to_owned();if self.status.is_empty(){self.status="完了".into()}}
                 if o.truncated{self.output.push_str("\n[出力上限 1 MiB]")}
-                self.diagnostics=runner::japanese(&stderr,&o.info);
+                self.diagnostics=diagnostic::parse(&stderr,&o.info);
             }
         }
     }
@@ -229,35 +230,76 @@ impl App{
     }
 }
 impl App{
+    fn jump_to_diagnostic(&mut self,line:usize,column:usize){
+        if line==0{return}
+        if self.settings.drafts[self.run_lang.index()]!=self.run_source{
+            self.status="実行後にコードが変更されました。再検査してください。".into();return
+        }
+        self.settings.lang=self.run_lang;
+        let i=self.index();
+        let mut lines=self.settings.drafts[i].split_inclusive('\n');
+        let start:usize=lines.by_ref().take(line.saturating_sub(1)).map(|s|s.chars().count()).sum();
+        let len=lines.next().unwrap_or("").trim_end_matches('\n').chars().count();
+        let caret=start+column.saturating_sub(1).min(len);
+        self.selections[i]=Selection::at(caret);self.restore=true;self.mark_dirty();
+    }
     fn console_ui(&mut self,ui:&mut egui::Ui,p:Palette){
         ui.horizontal(|ui|{
             ui.label(RichText::new("実行結果").size(14.).strong().color(p.fg));
             if self.running(){ui.label(RichText::new("● 実行中").color(p.good).small());}
+            let errors=self.diagnostics.iter().filter(|d|d.is_error()).count();
+            let warnings=self.diagnostics.len()-errors;
+            if !self.diagnostics.is_empty(){
+                ui.label(RichText::new(format!("エラー {errors}")).color(if errors>0{p.error}else{p.muted}).small());
+                ui.label(RichText::new(format!("警告 {warnings}")).color(if warnings>0{p.warning}else{p.muted}).small());
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
                 if ui.add(appearance::quiet("消去",p)).clicked(){self.output.clear();self.diagnostics.clear()}
             });
         });
         ui.separator();
-        // Reserve space for the input row regardless of the output length.
+        if !self.diagnostics.is_empty(){
+            ui.horizontal(|ui|{
+                ui.selectable_value(&mut self.show_raw,false,"エラー・警告");
+                ui.selectable_value(&mut self.show_raw,true,"実行ログ");
+            });
+        }
+        let mut jump=None;
         let height=(ui.available_height()-48.).max(25.);
         egui::ScrollArea::vertical().id_salt("console-text").stick_to_bottom(true).max_height(height).auto_shrink([false,false]).show(ui,|ui|{
-            if self.output.is_empty()&&self.diagnostics.is_empty(){
-                ui.label(RichText::new("実行するとここに結果が表示されます").color(p.muted).small());
-            }
-            ui.add(egui::Label::new(RichText::new(&self.output).monospace().size(14.).color(p.fg)).selectable(true));
-            if !self.diagnostics.is_empty(){
-                ui.add_space(12.);
-                egui::Frame::default().fill(p.surface).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(12)).show(ui,|ui|{
-                    ui.label(RichText::new("エラー・警告の解説").strong().color(p.warning));
-                    ui.add(egui::Label::new(&self.diagnostics).selectable(true));
-                });
+            if self.show_raw||self.diagnostics.is_empty(){
+                if self.output.is_empty(){
+                    ui.label(RichText::new("実行するとここに結果が表示されます").color(p.muted).small());
+                }else{
+                    ui.add(egui::Label::new(RichText::new(&self.output).monospace().size(14.).color(p.fg)).selectable(true));
+                }
+            }else{
+                for d in &self.diagnostics{
+                    let color=if d.is_error(){p.error}else{p.warning};
+                    egui::Frame::default().fill(p.surface).corner_radius(egui::CornerRadius::same(7)).inner_margin(egui::Margin::same(12)).show(ui,|ui|{
+                        ui.set_min_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui|{
+                            ui.label(RichText::new(if d.is_error(){"● エラー"}else{"▲ 警告"}).color(color).strong());
+                            if d.line>0{
+                                let position=if d.column>0{format!("{}行 {}列",d.line,d.column)}else{format!("{}行",d.line)};
+                                if ui.link(position).on_hover_text("コードの該当行へ移動").clicked(){jump=Some((d.line,d.column))}
+                            }
+                        });
+                        ui.add_space(3.);
+                        ui.add(egui::Label::new(RichText::new(&d.help).color(p.fg).size(14.)).selectable(true));
+                        ui.add_space(4.);
+                        ui.add(egui::Label::new(RichText::new(&d.original).color(p.muted).size(12.)).selectable(true));
+                    });
+                    ui.add_space(6.);
+                }
             }
         });
+        if let Some((line,column))=jump{self.jump_to_diagnostic(line,column)}
         ui.separator();
         ui.horizontal(|ui|{
             appearance::input_style(ui,p);
             let width=(ui.available_width()-68.).max(75.);
-            let r=ui.add(TextEdit::singleline(&mut self.input).hint_text("標準入力 / Python の式").desired_width(width).min_size(egui::vec2(75.,32.)));
+            let r=ui.add(TextEdit::singleline(&mut self.input).hint_text(if self.settings.lang==Lang::Python{"標準入力 / Python の式"}else{"標準入力"}).desired_width(width).min_size(egui::vec2(75.,32.)));
             if ui.add(appearance::quiet("送信",p)).clicked()||(r.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter))){
                 if let Some(j)=&self.job{
                     if let Err(e)=j.send(self.input.clone()){self.status=e}
@@ -293,20 +335,22 @@ impl eframe::App for App{
                         if self.settings.lang!=lang{self.settings.lang=lang;self.restore=true;self.show_completion=false;self.mark_dirty()}
                     }
                 }
-                let args_width=(ui.available_width()-255.).max(120.);
+                let args_width=(ui.available_width()-350.).clamp(110.,360.);
                 ui.add(TextEdit::singleline(&mut self.args).hint_text("コマンドライン引数").desired_width(args_width).min_size(egui::vec2(120.,32.)));
-                ui.label(RichText::new("文字").color(p.muted).small());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                let mut theme=self.settings.theme;
+                egui::ComboBox::from_id_salt("theme").width(95.).selected_text(theme.name()).show_ui(ui,|ui|{
+                    for t in [Theme::Dark,Theme::Light,Theme::Ocean]{ui.selectable_value(&mut theme,t,t.name());}
+                });
+                if theme!=self.settings.theme{self.settings.theme=theme;theme.apply(ctx);self.mark_dirty()}
+                ui.label(RichText::new("テーマ").color(p.muted).small());
                 let mut font=self.settings.font;
                 egui::ComboBox::from_id_salt("font-size").width(56.).selected_text(format!("{font:.0}")).show_ui(ui,|ui|{
                     for size in [12.,14.,16.,18.,20.,24.,28.,32.]{ui.selectable_value(&mut font,size,format!("{size:.0}"));}
                 });
                 if font!=self.settings.font{self.settings.font=font;self.mark_dirty()}
-                ui.label(RichText::new("テーマ").color(p.muted).small());
-                let mut theme=self.settings.theme;
-                egui::ComboBox::from_id_salt("theme").width(105.).selected_text(theme.name()).show_ui(ui,|ui|{
-                    for t in [Theme::Dark,Theme::Light,Theme::Ocean]{ui.selectable_value(&mut theme,t,t.name());}
+                ui.label(RichText::new("文字").color(p.muted).small());
                 });
-                if theme!=self.settings.theme{self.settings.theme=theme;theme.apply(ctx);self.mark_dirty()}
             });
         });
         egui::TopBottomPanel::top("actions").frame(appearance::bar(p.background)).show(ctx,|ui|{
@@ -429,5 +473,5 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.1.3",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.1.4",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }

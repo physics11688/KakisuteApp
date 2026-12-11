@@ -93,7 +93,7 @@ fn command(mut cmd:Command,out:&Arc<Mutex<Output>>,stop:&AtomicBool,rx:&mpsc::Re
     if stop.load(Ordering::Relaxed){return Err("cancelled".into())}
     configure(&mut cmd);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(if stdin{Stdio::piped()}else{Stdio::null()});
-    let mut child=cmd.spawn().map_err(|e|format!("{}: {e}",cmd.get_program().to_string_lossy()))?;
+    let mut child=cmd.spawn().map_err(|e|if e.kind()==io::ErrorKind::NotFound{format!("{} の実行ファイルが見つかりません",cmd.get_program().to_string_lossy())}else{format!("{}: {e}",cmd.get_program().to_string_lossy())})?;
     let reader=|mut stream:Box<dyn Read+Send>,err|{
         let out=out.clone();thread::spawn(move||{let mut buf=[0;4096];while let Ok(n)=stream.read(&mut buf){if n==0{break}out.lock().unwrap().append(err,&buf[..n]);}})
     };
@@ -207,8 +207,8 @@ fn run(lang:Lang,code:&str,args:&str,interactive:bool,check:bool,out:&Arc<Mutex<
             if !check{let mut c=Command::new(&exe);c.current_dir(dir).args(args);invoke(c,true,None)?;}
         }
         Lang::Java=>{
-            if check{cmd=Command::new("javac");cmd.current_dir(dir).args(["-proc:none","-Xlint","-encoding","UTF-8"]).arg(&path);}
-            else{cmd=Command::new("java");cmd.current_dir(dir).args(["-Dfile.encoding=UTF-8","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8"]).arg(&path).args(args);}
+            if check{cmd=Command::new("javac");cmd.current_dir(dir).args(["-J-Duser.language=en","-J-Duser.country=US","-proc:none","-Xlint","-encoding","UTF-8"]).arg(&path);}
+            else{cmd=Command::new("java");cmd.current_dir(dir).args(["-Duser.language=en","-Duser.country=US","-Dfile.encoding=UTF-8","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8"]).arg(&path).args(args);}
             invoke(cmd,!check,if check{timeout}else{None})?;
         }
         Lang::Go=>{
@@ -220,25 +220,8 @@ fn run(lang:Lang,code:&str,args:&str,interactive:bool,check:bool,out:&Arc<Mutex<
     }
     Ok(())
 }
-pub fn japanese(stderr:&str,info:&str)->String{
-    let mut result=Vec::new();
-    for line in stderr.lines(){
-        let l=line.to_lowercase();
-        if (l.contains("unused parameter")||l.contains("unused-parameter"))&&(l.contains("'argc'")||l.contains("'argv'")||l.contains("‘argc’")||l.contains("‘argv’")){continue}
-        let help=if l.contains("undefined")||l.contains("undeclared")||l.contains("not defined")||l.contains("cannot find symbol"){"変数・関数が定義されているか、名前の綴りを確認しましょう。"}
-        else if l.contains("unused")||l.contains("not used"){"宣言した変数やimportが使われていません。"}
-        else if l.contains("syntaxerror")||l.contains("syntax error")||l.contains("expected"){"文法上の誤りです。括弧・引用符・セミコロンなどを確認しましょう。"}
-        else if l.contains("indentationerror"){"インデントの深さを揃えましょう。"}
-        else if l.contains("typeerror")||l.contains("incompatible types")||l.contains("cannot use"){"値の型が合っているか確認しましょう。"}
-        else if l.contains("warning"){"警告：実行できても意図した動作にならない可能性があります。"}
-        else if l.contains("error")||l.contains("exception")||l.contains("panic:"){"エラーが発生しました。原文と指摘された行を確認しましょう。"}
-        else{continue};
-        result.push(format!("{help}\n原文: {line}"));
-        if result.len()>=30{break}
-    }
-    if result.is_empty()&&(info.contains("Error:")||info.contains("エラー:")){result.push("処理に失敗しました。処理系のインストール・PATHや、実行結果を確認してください。".into())}
-    result.join("\n\n")
-}
+#[cfg(test)]
+pub fn japanese(stderr:&str,info:&str)->String{crate::diagnostic::parse(stderr,info).into_iter().map(|d|d.help).collect::<Vec<_>>().join("\n")}
 pub fn save_source(dir:&Path,lang:Lang,code:&str)->io::Result<PathBuf>{
     std::fs::create_dir_all(dir)?;
     let name=if lang==Lang::Java{format!("{}.java",java_name(code))}else{format!("Kakisute_code.{}",lang.ext())};

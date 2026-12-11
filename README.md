@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.1.3 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.3) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.1.4 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.4) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -75,3 +75,7 @@ OS側のテーマ設定で白いボタンや黒いコード文字が混在しな
 ### v0.1.3
 
 標準出力・標準エラーを一つの実行結果として受信順に表示します（別々のパイプのため厳密な書き込み順は保証されません）。stderrの見出しは廃止し、日本語解説は保持。実行終了の情報はステータス欄に分離。操作ボタンの枠線を減らし、実行ボタンを主役にしたフラットなツールバーに変更しました。
+
+### v0.1.4
+
+Go版の診断辞書をRustに移植し、Javaの日本語エラーも認識します。実行結果をエラー・警告一覧と原文ログで切り替え、行番号をクリックして該当箇所へ移動できます。コード変更後は再検査を案内します。非ゼロ終了だけでPATHの問題とは判断しません。診断は実行・検査時に更新します（入力中の波線や自動診断は未移植）。

@@ -10,16 +10,16 @@ pub struct Palette {
     pub muted:Color32,pub divider:Color32,pub border:Color32,pub control:Color32,
     pub hover:Color32,pub accent:Color32,pub selection:Color32,pub keyword:Color32,
     pub string:Color32,pub comment:Color32,pub number:Color32,pub warning:Color32,
-    pub good:Color32,
+    pub good:Color32,pub error:Color32,
 }
 const fn c(hex:u32)->Color32 {Color32::from_rgb((hex>>16) as u8,(hex>>8) as u8,hex as u8)}
 impl Theme {
     pub fn name(self)->&'static str{match self{Self::Dark=>"ダーク",Self::Light=>"ライト",Self::Ocean=>"オーシャン"}}
     pub fn palette(self)->Palette {
         match self {
-            Self::Dark=>Palette{background:c(0x171c24),surface:c(0x202833),editor:c(0x10151c),fg:c(0xdce3eb),muted:c(0x9aa9b9),divider:c(0x343c49),border:c(0x424d5d),control:c(0x242c38),hover:c(0x344357),accent:c(0x17695c),selection:c(0x345474),keyword:c(0xc8a4f3),string:c(0xa7d68b),comment:c(0x8293a4),number:c(0xeab783),warning:c(0xf2cd79),good:c(0x72d7b2)},
-            Self::Light=>Palette{background:c(0xf1f4f8),surface:c(0xe9eef5),editor:c(0xffffff),fg:c(0x202b3c),muted:c(0x4f6073),divider:c(0xcdd5e0),border:c(0xb5c1cf),control:c(0xffffff),hover:c(0xe4ebf4),accent:c(0x17695c),selection:c(0xd5e6fa),keyword:c(0x782d9a),string:c(0x28682e),comment:c(0x5d6d7f),number:c(0x99501f),warning:c(0x795100),good:c(0x17695c)},
-            Self::Ocean=>Palette{background:c(0x1d293b),surface:c(0x203149),editor:c(0x162235),fg:c(0xe2eaf4),muted:c(0xaabbd0),divider:c(0x40536b),border:c(0x4b6380),control:c(0x293c52),hover:c(0x3a526e),accent:c(0x256987),selection:c(0x3d6086),keyword:c(0xd8b4fe),string:c(0xb1d6a7),comment:c(0x9eb3c8),number:c(0xffcc93),warning:c(0xf7d68c),good:c(0x8ad9c4)},
+            Self::Dark=>Palette{background:c(0x171c24),surface:c(0x202833),editor:c(0x10151c),fg:c(0xdce3eb),muted:c(0x9aa9b9),divider:c(0x343c49),border:c(0x424d5d),control:c(0x242c38),hover:c(0x344357),accent:c(0x17695c),selection:c(0x345474),keyword:c(0xc8a4f3),string:c(0xa7d68b),comment:c(0x8293a4),number:c(0xeab783),warning:c(0xf2cd79),good:c(0x72d7b2),error:c(0xff929d)},
+            Self::Light=>Palette{background:c(0xf1f4f8),surface:c(0xe9eef5),editor:c(0xffffff),fg:c(0x202b3c),muted:c(0x4f6073),divider:c(0xcdd5e0),border:c(0xb5c1cf),control:c(0xffffff),hover:c(0xe4ebf4),accent:c(0x17695c),selection:c(0xd5e6fa),keyword:c(0x782d9a),string:c(0x28682e),comment:c(0x5d6d7f),number:c(0x99501f),warning:c(0x795100),good:c(0x17695c),error:c(0xb42335)},
+            Self::Ocean=>Palette{background:c(0x1d293b),surface:c(0x203149),editor:c(0x162235),fg:c(0xe2eaf4),muted:c(0xaabbd0),divider:c(0x40536b),border:c(0x4b6380),control:c(0x293c52),hover:c(0x3a526e),accent:c(0x256987),selection:c(0x3d6086),keyword:c(0xd8b4fe),string:c(0xb1d6a7),comment:c(0x9eb3c8),number:c(0xffcc93),warning:c(0xf7d68c),good:c(0x8ad9c4),error:c(0xffa0ad)},
         }
     }
     pub fn apply(self,ctx:&egui::Context){
@@ -28,7 +28,7 @@ impl Theme {
         let mode=if self==Self::Light{egui::Theme::Light}else{egui::Theme::Dark};
         ctx.set_theme(mode);
         let mut style=(*ctx.style()).clone();
-        style.spacing.item_spacing=Vec2::new(6.,6.);
+        style.spacing.item_spacing=Vec2::new(7.,6.);
         style.spacing.button_padding=Vec2::new(10.,6.);
         style.spacing.interact_size=Vec2::new(36.,32.);
         style.spacing.window_margin=Margin::same(12);
