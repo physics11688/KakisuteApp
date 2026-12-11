@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.1.0 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.0) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.1.1 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.1) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -32,7 +32,9 @@ Windowsではrelease版がターミナルを開きません。通常のウィン
 
 Windows: PowerShellで `.\install.ps1`。Linux/macOS: `./install.sh`。Rust版は別名・別設定で保存され、Go版と共存できます。各インストーラーにアンインストールオプションがあります。
 
-## 実装済み（CI・実機検証前）
+## 実装済み
+
+Go版と共通の3テーマ、余白・文字サイズ・ツールバーのデザインを採用。幅1150以上ではエディタと実行結果を左右に、それ未満では上下に配置します。実行・編集操作は上部にまとめ、標準入力は実行結果の下に固定します。
 
 - Python / C / Java / Go、言語ごとの下書き、3テーマ・文字サイズの保存
 - ネイティブテキスト編集、行番号、簡易シンタックスハイライト
