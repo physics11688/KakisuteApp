@@ -118,6 +118,20 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await page.locator("#undo").click();
   assert.equal(await source.inputValue(),preClear);
   assert.equal(dialogs,0);
+  // Actual keyboard input, without Ctrl+Space or a completion button.
+  await source.focus();await source.press("Control+a");await page.keyboard.type("pri");
+  await page.locator('#suggest button').filter({hasText:"print()"}).first().waitFor({state:"visible"});
+  await source.press("Tab");assert.equal(await source.inputValue(),"print()");
+  await source.press("Control+a");await page.keyboard.type("pri");
+  await page.locator("#suggest").waitFor({state:"visible"});
+  await source.press("Enter");assert.equal(await source.inputValue(),"pri\n");
+  assert.equal(await page.locator("#suggest").isHidden(),true);
+  await source.press("Control+a");await page.keyboard.type("math.");
+  await page.locator('#suggest button').filter({hasText:"sqrt()"}).first().waitFor({state:"visible"});
+  await page.keyboard.type("sq");await source.press("Tab");assert.equal(await source.inputValue(),"math.sqrt()");
+  await source.press("Control+a");await page.keyboard.type("# pri");assert.equal(await page.locator("#suggest").isHidden(),true);
+  await source.press("Control+a");await page.keyboard.type("pri");await source.press("Escape");assert.equal(await page.locator("#suggest").isHidden(),true);
+  assert.equal(await source.inputValue(),"pri");
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();

@@ -292,9 +292,9 @@ function complete(lang,code,caret,keywords=[],force=false){
  const word=code.slice(start,caret);
  const chain=prefix.slice(0,start).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\.$/u)?.[1];
  if(!chain&&(!word||!idStart.test(word[0]))&&!force)return null;
- if(!chain&&!force&&word.length<2)return null;
+ if(!chain&&!force&&!word.length)return null;
  const pool=chain?resolve(lang,chain,code):globals(lang,code,keywords);
- const rows=pool.filter(x=>x.name.startsWith(word)&&(force||x.name!==word)).sort((a,b)=>Number(!a.signature)-Number(!b.signature)||a.name.localeCompare(b.name)).slice(0,30);
+ const rows=pool.filter(x=>x.name.startsWith(word)&&(force||x.name!==word||x.call&&!/^\s*\(/.test(code.slice(end)))).sort((a,b)=>Number(a.name!==word)-Number(b.name!==word)||Number(!a.signature)-Number(!b.signature)||a.name.localeCompare(b.name)).slice(0,30);
  return rows.length?{start,end,rows}:null;
 }
 function signature(lang,code,caret,keywords=[]){

@@ -130,3 +130,7 @@ node --test tests/*.test.cjs
 ```
 
 アイコンを編集するときは `tools/make-icon.cjs` を変更し、リポジトリ直下で `node tools/make-icon.cjs` を実行します。
+
+### 自動補完
+
+入力中に候補が自動表示され、Tabまたはクリックで確定します。Enterは常に改行、Escで閉じます。文字列・コメント・IME変換中・貼り付け・Undo/Redoでは自動表示しません。Ctrl / Cmd + Spaceは手動再表示用です。

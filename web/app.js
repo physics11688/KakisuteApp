@@ -102,8 +102,8 @@ async function load(text,name=""){try{const next=await api("detect",{code:text,n
 function printSnippet(){return trackEdit(()=>{const t={py:"print()",c:'printf("\\n");',java:"System.out.println();",go:"fmt.Println()"}[lang];replace(t,src.selectionStart,src.selectionEnd,t.indexOf("(")+1);if(lang==="go")addGoImport("fmt")})}
 const engine=globalThis.KakisuteCompletion;
 const popup=$("suggest"),hint=$("signature");
-let completion=null,selected=0,suggestionTimer,accepting=false,signatureCache=null;
-function hideCompletion(){clearTimeout(suggestionTimer);popup.hidden=true;completion=null}
+let completion=null,selected=0,suggestionTimer,accepting=false,signatureCache=null,completionSnapshot=null;
+function hideCompletion(){clearTimeout(suggestionTimer);popup.hidden=true;completion=null;completionSnapshot=null}
 function caretPoint(){
  const cs=getComputedStyle(src),m=$("caretMeasure"),pre=src.value.slice(0,src.selectionStart),mark=document.createElement("span");
  m.style.fontFamily=cs.fontFamily;m.style.fontSize=cs.fontSize;m.style.lineHeight=cs.lineHeight;m.style.letterSpacing=cs.letterSpacing;
@@ -151,6 +151,7 @@ function addGoImport(path){
 }
 function acceptCompletion(index=selected){
  if(!completion||composing)return;
+ if(!completionSnapshot||completionSnapshot.code!==src.value||completionSnapshot.lang!==lang||completionSnapshot.caret!==src.selectionStart||src.selectionStart!==src.selectionEnd){hideCompletion();return;}
  return trackEdit(()=>{
  const {start,end,rows}=completion,row=rows[index];
  if(!row)return;
@@ -181,21 +182,23 @@ function complete(force=true){
  completion=engine.complete(lang,src.value,src.selectionStart,words[lang],force);
  popup.replaceChildren();
  if(!completion){hideCompletion();updateSignature();return}
+ completionSnapshot={code:src.value,lang,caret:src.selectionStart};
  for(const [i,row] of completion.rows.entries()){
   const button=document.createElement("button"),name=document.createElement("span"),meta=document.createElement("span");
   button.type="button";button.setAttribute("role","option");button.tabIndex=-1;name.textContent=row.name+(row.call?"()":"");
   meta.className="detail";meta.textContent=row.detail||row.kind;button.append(name,meta);
   if(row.description){const desc=document.createElement("span");desc.className="desc";desc.textContent=row.description;button.append(desc)}
-  button.addEventListener("mousedown",e=>e.preventDefault());button.addEventListener("click",()=>acceptCompletion(i));popup.append(button);
+  button.addEventListener("mousedown",e=>e.preventDefault());button.addEventListener("click",()=>acceptCompletion(i));button.addEventListener("mouseenter",()=>{selected=i;for(const [n,el] of Array.from(popup.children).entries())el.setAttribute("aria-selected",String(n===i))});popup.append(button);
  }
  popup.hidden=false;choose(0);placePopups();updateSignature();
 }
-function scheduleCompletion(){clearTimeout(suggestionTimer);if(!composing&&!accepting)suggestionTimer=setTimeout(()=>complete(false),100)}
-src.addEventListener("input",()=>{remember();if(!composing){highlight();hideCompletion();updateSignature();scheduleCompletion()}});src.addEventListener("scroll",()=>{syncScroll();placePopups()});src.addEventListener("click",()=>{position();hideCompletion();updateSignature()});src.addEventListener("keyup",e=>{position();if(!composing&&["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){hideCompletion();updateSignature()}else if(!composing)updateSignature()});src.addEventListener("blur",()=>{hideCompletion();hint.hidden=true});src.addEventListener("compositionstart",()=>{composing=true;hideCompletion();hint.hidden=true;src.classList.add("composing")});src.addEventListener("compositionend",()=>{composing=false;src.classList.remove("composing");highlight();remember();updateSignature();scheduleCompletion()});window.addEventListener("resize",placePopups);
+function scheduleCompletion(){clearTimeout(suggestionTimer);if(!composing&&!accepting&&!restoringHistory){complete(false)}}
+src.addEventListener("input",e=>{remember();if(!composing){highlight();hideCompletion();updateSignature();if(!e.isComposing&&/^(insertText|deleteContentBackward|deleteContentForward)$/.test(e.inputType||""))scheduleCompletion()}});src.addEventListener("scroll",()=>{syncScroll();placePopups()});src.addEventListener("click",()=>{position();hideCompletion();updateSignature()});src.addEventListener("keyup",e=>{position();if(!composing&&["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){hideCompletion();updateSignature()}else if(!composing)updateSignature()});src.addEventListener("blur",()=>{hideCompletion();hint.hidden=true});src.addEventListener("compositionstart",()=>{composing=true;hideCompletion();hint.hidden=true;src.classList.add("composing")});src.addEventListener("compositionend",()=>{composing=false;src.classList.remove("composing");highlight();remember();updateSignature();scheduleCompletion()});window.addEventListener("resize",placePopups);
 src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;const a=src.selectionStart,b=src.selectionEnd,s=src.value;const line=s.slice(0,a).split("\n").at(-1),indent=line.match(/^\s*/)[0];
  if(!popup.hidden&&completion){
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();choose(selected+(e.key==="ArrowDown"?1:-1));return}
-  if(e.key==="Tab"||e.key==="Enter"){e.preventDefault();acceptCompletion();return}
+  if(e.key==="Tab"&&!e.shiftKey){e.preventDefault();acceptCompletion();return}
+  if(["Enter","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown"].includes(e.key))hideCompletion();
  }
  if(e.key==="Escape"){hideCompletion();hint.hidden=true;return}
  if(e.key==="Tab"){e.preventDefault();replace(" ".repeat(4-(line.length%4)));return}
@@ -278,7 +281,7 @@ src.addEventListener("compositionend",()=>{
  activeHistory()?.record(editorState(),before||undefined,"composition");
  historyButtons();
 });
-src.addEventListener("pointerdown",breakHistoryGroup);
+src.addEventListener("pointerdown",()=>{breakHistoryGroup();hideCompletion()});
 src.addEventListener("keydown",e=>{
  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown"].includes(e.key))breakHistoryGroup();
  if(e.isComposing||composing||e.keyCode===229||e.altKey||!(e.ctrlKey||e.metaKey))return;
