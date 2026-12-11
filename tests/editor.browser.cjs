@@ -157,6 +157,19 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await source.press("Control+a");await source.press("Backspace");
   await source.press("(");assert.equal(await source.inputValue(),"()");
   await source.press("Backspace");assert.equal(await source.inputValue(),"");
+  // Live checks must flag the screenshot's syntax errors without running the code.
+  const check=page.locator("#checkStatus");
+  await source.fill('print("Hello, World!")\nvar =\n\nif var=1:\n    print("Hello")');
+  await page.waitForFunction(()=>/エラー [1-9]/.test(document.querySelector("#checkStatus").textContent));
+  await check.click();
+  assert.match(await page.locator("#problems").innerText(),/2行目/);
+  await source.fill('print("Hello, World!")\nvar = 1\n\nif var=1:\n    print("Hello")');
+  await page.waitForFunction(()=>/4行目/.test(document.querySelector("#problems").textContent));
+  await source.fill('print("Hello, World!")\nvar = 1\n\nif var==1:\n    print("Hello")');
+  await page.waitForFunction(()=>/エラー 0 \/ 警告 0/.test(document.querySelector("#checkStatus").textContent));
+  await source.fill("print(unknown_variable)");
+  await page.waitForFunction(()=>/警告 [1-9]/.test(document.querySelector("#checkStatus").textContent));
+  assert.match(await page.locator("#problems").innerText(),/unknown_variable/);
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();
