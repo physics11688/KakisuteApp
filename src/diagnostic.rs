@@ -1,6 +1,7 @@
 //! Deterministic diagnostic parser; no AI or toolchain guessing.
 use regex::Regex;
 use std::sync::OnceLock;
+use serde::Deserialize;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Severity { Error, Warning }
 #[derive(Clone,Debug,PartialEq,Eq)]
@@ -111,6 +112,19 @@ pub fn explain(original:&str)->String{
 }
 fn re(slot:&'static OnceLock<Regex>,pattern:&str)->&'static Regex{slot.get_or_init(||Regex::new(pattern).unwrap())}
 fn num(s:Option<regex::Match<'_>>)->usize{s.and_then(|v|v.as_str().parse().ok()).unwrap_or(0)}
+#[derive(Deserialize)]
+struct PythonItem{line:usize,column:usize,severity:String,message:String}
+pub fn python_static(stdout:&str)->Result<Vec<Diagnostic>,serde_json::Error>{
+    let items:Vec<PythonItem>=serde_json::from_str(stdout)?;
+    Ok(items.into_iter().map(|i|{
+        let help=if i.message.starts_with("未定義の名前の可能性: "){
+            "この名前は定義されていない可能性があります。つづり、変数への代入、import を確認しましょう。".to_owned()
+        }else if i.message.contains("perhaps you meant '=='")||i.message.contains("Maybe you meant '=='"){
+            "条件式で = を使っています。比較するときは == を使いましょう。".to_owned()
+        }else{explain(&i.message)};
+        Diagnostic{severity:if i.severity=="warning"{Severity::Warning}else{Severity::Error},line:i.line,column:i.column,original:i.message,help}
+    }).collect())
+}
 pub fn parse(stderr:&str,info:&str)->Vec<Diagnostic>{
     static COMPILER:OnceLock<Regex>=OnceLock::new();
     static GO:OnceLock<Regex>=OnceLock::new();

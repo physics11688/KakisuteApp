@@ -27,6 +27,12 @@ impl Live{
                 let o=a.job.output.lock().unwrap();
                 let raw=runner::decode(&o.stderr);
                 self.diagnostics=diagnostic::parse(&raw,&o.info);
+                if a.lang==Lang::Python&&o.info.contains("✓ 完了"){
+                    match diagnostic::python_static(&runner::decode(&o.stdout)){
+                        Ok(items)=>self.diagnostics=items,
+                        Err(_)=>{self.state=State::Unavailable;self.failure="Python検査結果の読み取りに失敗しました".into();return}
+                    }
+                }
                 let infrastructure=self.diagnostics.iter().any(|d|d.line==0&&d.is_error());
                 let has_source_error=self.diagnostics.iter().any(|d|d.line>0&&d.is_error());
                 if infrastructure&&!has_source_error{
@@ -71,6 +77,9 @@ mod tests{
         let fixed="print(\"Hello, World!\")\nvar = 1\n\nif var==1:\n    print(\"Hello\")";
         l.tick(Lang::Python,fixed,false,true);wait(&mut l,fixed);
         assert_eq!(l.state,State::Ready);assert!(l.diagnostics.is_empty());
+        let undefined="print(unknown_variable)";
+        l.tick(Lang::Python,undefined,false,true);wait(&mut l,undefined);
+        assert!(l.diagnostics.iter().any(|d|d.line==1&&!d.is_error()&&d.original.contains("unknown_variable")));
     }
     #[test]fn stale_check_never_applies(){
         let mut l=Live::new();l.tick(Lang::Python,"var =",false,true);

@@ -191,7 +191,7 @@ fn run(lang:Lang,code:&str,args:&str,interactive:bool,check:bool,out:&Arc<Mutex<
     match lang{
         Lang::Python=>{
             let (p,flags)=python()?;cmd=Command::new(p);cmd.args(flags).current_dir(dir).env("PYTHONUTF8","1").env("PYTHONIOENCODING","utf-8");
-            if check{cmd.args(["-I","-X","utf8","-m","py_compile"]).arg(&path);}
+            if check{cmd.args(["-I","-X","utf8","-c",include_str!("python_check.py")]).arg(&path);}
             else{cmd.arg("-u");if interactive{cmd.arg("-i");}cmd.arg(&path).args(args);}
             invoke(cmd,!check,if check{timeout}else{None})?;
         }

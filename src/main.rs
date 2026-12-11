@@ -471,9 +471,10 @@ impl eframe::App for App{
         });
         egui::TopBottomPanel::bottom("status").frame(egui::Frame::default().fill(p.surface).inner_margin(egui::Margin::symmetric(12,6))).show(ctx,|ui|{
             let caret=byte_at(self.source(),self.selections[self.index()].caret);let pre=&self.source()[..caret];
+            let position=format!("{} 行  {} 列",pre.bytes().filter(|b|*b==b'\n').count()+1,pre.rsplit('\n').next().unwrap_or("").chars().count()+1);
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(self.settings.lang.name()).color(p.good).strong().small());
-                ui.label(RichText::new(format!("{} 行  {} 列",pre.bytes().filter(|b|*b==b'\n').count()+1,pre.rsplit('\n').next().unwrap_or("").chars().count()+1)).color(p.muted).small());
+                ui.label(RichText::new(position).color(p.muted).small());
                 ui.separator();
                 let valid=self.live.matches(self.settings.lang,self.source());
                 let (label,color)=if !valid{("検査待ち".into(),p.muted)}else{match self.live.state{
