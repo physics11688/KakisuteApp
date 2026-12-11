@@ -144,6 +144,19 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
     assert.equal(await source.inputValue(),"    if (x) {\n        \n    }");
     await source.press("Control+z");assert.equal(await source.inputValue(),"    if (x) {}");
   }
+  await page.locator('[data-lang="py"]').click();
+  await source.focus();await source.press("Control+a");await page.keyboard.type("print");
+  await source.press("(");assert.equal(await source.inputValue(),"print()");
+  await source.press('"');assert.equal(await source.inputValue(),'print("")');
+  await page.keyboard.type("a(b");assert.equal(await source.inputValue(),'print("a(b")');
+  await source.press('"');await source.press(")");assert.equal(await source.inputValue(),'print("a(b")');
+  await source.press("Control+a");await page.keyboard.type("# test");await source.press("(");
+  assert.equal(await source.inputValue(),"# test(");
+  await source.press("Control+a");await source.press("[");assert.equal(await source.inputValue(),"[# test(]");
+  await source.press("Control+z");assert.equal(await source.inputValue(),"# test(");
+  await source.press("Control+a");await source.press("Backspace");
+  await source.press("(");assert.equal(await source.inputValue(),"()");
+  await source.press("Backspace");assert.equal(await source.inputValue(),"");
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();

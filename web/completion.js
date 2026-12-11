@@ -217,7 +217,7 @@ const goPaths={"fmt":"fmt","math":"math","strings":"strings","strconv":"strconv"
 const idStart=/[\p{L}_$]/u,idPart=/[\p{L}\p{N}_$]/u;
 // Preserve indices, mask strings/comments, and flag a caret inside them.
 function lex(text,lang,preserveLiterals=false){
- let masked=text.split(""),i=0,inside=false;
+ let masked=text.split(""),i=0,inside=false,context="code";
  while(i<text.length){
   const start=i, ch=text[i];
   let close="",line=false,closed=false;
@@ -230,8 +230,9 @@ function lex(text,lang,preserveLiterals=false){
   else {while(i<text.length){if(close!=="*/"&&close!=="\x60"&&text[i]==="\\"){i=Math.min(i+2,text.length);continue}if(text.startsWith(close,i)){i+=close.length;closed=true;break}if(close.length===1&&close!=="\x60"&&text[i]==="\n"){closed=true;break}i++}}
   for(let j=start;j<i;j++)if(text[j]!=="\n")masked[j]=preserveLiterals&&close&&close!=="*/"?"x":" ";
   inside=i===text.length&&!closed;
+  context=inside?(line||close==="*/"?"comment":close):"code";
  }
- return {masked:masked.join(""),inside};
+ return {masked:masked.join(""),inside,context};
 }
 function resolve(lang,chain,code){
  const all=members[lang]||{};
@@ -379,6 +380,50 @@ function newlineEdit(lang,code,start,end=start){
  const first="\n"+indent+more;
  return {start,end:end+(paired?spaces.length:0),text:first+(paired?"\n"+indent:""),caret:first.length};
 }
-const engine={complete,signature,lookup,missingHeader,missingGoImport,newlineEdit};
+// A context-aware pair command. Null means leave the ordinary keystroke alone.
+function pairEdit(lang,code,start,end,key){
+ const pairs={"(":")","[":"]","{":"}",'"':'"',"'":"'"};if(lang==="go")pairs["\x60"]="\x60";
+ const close=pairs[key],quoted=!!close&&close===key;
+ const pre=code.slice(0,start),state=lex(pre,lang),next=code[end]||"";
+ const escaped=(pre.match(/\\+$/)?.[0].length||0)%2===1;
+ const edit=(text,caret=text.length,a=start,b=end)=>({start:a,end:b,text,caret});
+ if(key==="Backspace"){
+  if(start!==end||!start)return null;
+  const prev=code[start-1],matching=pairs[prev];
+  if(matching===next){
+   const prior=lex(pre.slice(0,-1),lang);
+   if(!prior.inside&&(prev!==matching||!((pre.slice(0,-1).match(/\\+$/)?.[0].length||0)%2)))return edit("",0,start-1,end+1);
+  }
+  return null;
+ }
+ if(!close&&!Object.values(pairs).includes(key))return null;
+ if(start!==end){
+  if(!close||state.inside)return null;
+  return {...edit(key+code.slice(start,end)+close),selection:[1,1+end-start]};
+ }
+ if(state.inside){
+  // Only skip a genuine closing quote, not an apostrophe in text or an escaped quote.
+  if(quoted&&!escaped&&state.context===key&&next===key)return {move:start+1};
+  return null;
+ }
+ if(!quoted&&Object.values(pairs).includes(key)&&next===key){
+  // Skip only when an unmatched opening delimiter of this kind exists.
+  const stack=[];
+  for(const c of state.masked){
+   if("([{".includes(c))stack.push(c);
+   else if(")]}".includes(c)&&pairs[stack.at(-1)]===c)stack.pop();
+  }
+  if(pairs[stack.at(-1)]===key)return {move:start+1};
+ }
+ if(!close||quoted&&escaped)return null;
+ // Opening parentheses after function completion must not duplicate its pair.
+ // Only skip an existing opener if it belongs to the word just before it;
+ // ordinary nesting elsewhere is still permitted.
+ if(key==="("&&next==="("&&/[\p{L}\p{N}_$]$/u.test(pre))return {move:start+1};
+ if(next&&!/[\s)\]};,:]/.test(next))return null;
+ if(quoted&&/[\p{L}\p{N}_$]$/u.test(pre)&&!(lang==="py"&&/(?:^|[^\p{L}\p{N}_])(?:r|u|b|f|br|rb|fr|rf)$/iu.test(pre)))return null;
+ return edit(key+close,1);
+}
+const engine={complete,signature,lookup,missingHeader,missingGoImport,newlineEdit,pairEdit};
 if(typeof module!=="undefined"&&module.exports)module.exports=engine;else root.KakisuteCompletion=engine;
 })(globalThis);

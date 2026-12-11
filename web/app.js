@@ -203,9 +203,14 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
  if(e.key==="Escape"){hideCompletion();hint.hidden=true;return}
  if(e.key==="Tab"){e.preventDefault();replace(" ".repeat(4-(line.length%4)));return}
  if(e.key==="Enter"){e.preventDefault();hideCompletion();const edit=engine.newlineEdit(lang,s,a,b);replace(edit.text,edit.start,edit.end,edit.caret);return}
- const pairs={"(":")","[":"]","{":"}",'"':'"',"'":"'"};if(a===b&&Object.values(pairs).includes(e.key)&&s[a]===e.key){e.preventDefault();src.setSelectionRange(a+1,a+1);return}
- if(pairs[e.key]){e.preventDefault();replace(e.key+s.slice(a,b)+pairs[e.key],a,b,1+b-a);return}
- if(e.key==="Backspace"&&a===b&&a>0){if(pairs[s[a-1]]&&pairs[s[a-1]]===s[a]){e.preventDefault();replace("",a-1,a+1);return}if(/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a)}}
+ const pair=engine.pairEdit(lang,s,a,b,e.key);
+ if(pair){
+  e.preventDefault();hideCompletion();
+  if(pair.move!==undefined){src.setSelectionRange(pair.move,pair.move);position();updateSignature();return}
+  trackEdit(()=>{replace(pair.text,pair.start,pair.end,pair.caret);if(pair.selection)src.setSelectionRange(pair.start+pair.selection[0],pair.start+pair.selection[1],src.selectionDirection)});
+  position();updateSignature();return
+ }
+ if(e.key==="Backspace"&&a===b&&a>0&&/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a);}
 });
 $("run").onclick=()=>run();$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("open").onclick=()=>$("file").click();$("file").onchange=async()=>{const f=$("file").files[0];if(f){await loadFile(f);$("file").value=""}};
 document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)await loadFile(f)});

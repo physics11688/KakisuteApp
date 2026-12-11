@@ -91,3 +91,27 @@ test("newline preserves indentation and ignores strings/comments",()=>{
   assert.equal(e.start+e.caret,before.length+insert.length,code);
  }
 });
+
+test("context-aware delimiter pairing",()=>{
+ const {pairEdit}=require("../web/completion.js");
+ const apply=(lang,s,a,b,key)=>{
+  const e=pairEdit(lang,s,a,b,key);
+  if(!e)return null;
+  if(e.move!==undefined)return [s,e.move];
+  return [s.slice(0,e.start)+e.text+s.slice(e.end),e.start+e.caret];
+ };
+ assert.deepEqual(apply("py","print",5,5,"("),["print()",6]);
+ assert.deepEqual(apply("py","print()",5,5,"("),["print()",6]);
+ assert.deepEqual(apply("py","print()",6,6,")"),["print()",7]);
+ assert.deepEqual(apply("py","print()",6,6,"("),["print(())",7]);
+ assert.equal(apply("py",'print("abc',10,10,"'"),null);
+ assert.equal(apply("py","# comment",9,9,"("),null);
+ assert.equal(apply("py",'x = "a\\',7,7,'"'),null);
+ assert.deepEqual(apply("py",'x = ""',5,5,'"'),['x = ""',6]);
+ assert.deepEqual(apply("py",'x = ""',5,5,"Backspace"),["x = ",4]);
+ assert.equal(apply("py",'x = "()"',6,6,"Backspace"),null);
+ assert.deepEqual(apply("java","日本語",0,3,'"'),['"日本語"',5]);
+ assert.deepEqual(pairEdit("java","日本語",0,3,'"').selection,[1,4]);
+ assert.equal(apply("c","// comment",10,10,"{"),null);
+ assert.equal(apply("go","x",0,0,"("),null);
+});
