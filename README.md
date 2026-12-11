@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.1.1 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.1) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.1.2 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.2) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -34,7 +34,7 @@ Windows: PowerShellで `.\install.ps1`。Linux/macOS: `./install.sh`。Rust版�
 
 ## 実装済み
 
-Go版と共通の3テーマ、余白・文字サイズ・ツールバーのデザインを採用。幅1150以上ではエディタと実行結果を左右に、それ未満では上下に配置します。実行・編集操作は上部にまとめ、標準入力は実行結果の下に固定します。
+Go版と共通の3テーマ、余白・文字サイズ・ツールバーのデザインを採用。幅1000以上ではエディタと実行結果を左右に、それ未満では上下に配置します。実行・編集操作は上部にまとめ、標準入力は実行結果の下に固定します。
 
 - Python / C / Java / Go、言語ごとの下書き、3テーマ・文字サイズの保存
 - ネイティブテキスト編集、行番号、簡易シンタックスハイライト
@@ -67,3 +67,7 @@ cargo build --release
 ### 不具合修正・回帰テスト
 
 補完の置換範囲とカーソル移動、全角空白・改行コード、UTF-8 BOM・UTF-16・Shift_JISのファイル読込、コンパイル中の標準入力キュー、出力上限、Pythonの実行・停止を検証します。WindowsのVS Code連携は `cmd.exe` を経由せず `Code.exe` を直接起動します。IMEイベントと独自ショートカットの競合を抑えていますが、実機でのIME検証は別途必要です。
+
+### v0.1.2 UI修正
+
+OS側のテーマ設定で白いボタンや黒いコード文字が混在しないよう、アプリの選択テーマを明示し、両方のeguiスタイルに選択色を適用します。通常文字の色を明示し、ツールバーは可能な限り1段にまとめ、コマンドライン引数をヘッダーに移動しました。

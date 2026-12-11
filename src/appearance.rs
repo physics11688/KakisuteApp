@@ -24,10 +24,13 @@ impl Theme {
     }
     pub fn apply(self,ctx:&egui::Context){
         let p=self.palette();
+        // Select the app theme explicitly, not whichever theme the OS reports.
+        let mode=if self==Self::Light{egui::Theme::Light}else{egui::Theme::Dark};
+        ctx.set_theme(mode);
         let mut style=(*ctx.style()).clone();
-        style.spacing.item_spacing=Vec2::new(7.,6.);
+        style.spacing.item_spacing=Vec2::new(6.,6.);
         style.spacing.button_padding=Vec2::new(10.,5.);
-        style.spacing.interact_size=Vec2::new(36.,29.);
+        style.spacing.interact_size=Vec2::new(36.,32.);
         style.spacing.window_margin=Margin::same(12);
         style.text_styles.insert(TextStyle::Body,FontId::proportional(14.));
         style.text_styles.insert(TextStyle::Button,FontId::proportional(14.));
@@ -36,10 +39,10 @@ impl Theme {
         let mut v=if self==Self::Light{egui::Visuals::light()}else{egui::Visuals::dark()};
         v.panel_fill=p.background;
         v.window_fill=p.surface;
-        v.extreme_bg_color=p.editor;
+        v.extreme_bg_color=p.control;
         v.faint_bg_color=p.surface;
         v.code_bg_color=p.editor;
-        v.override_text_color=None;
+        v.override_text_color=Some(p.fg);
         v.selection.bg_fill=p.selection;
         v.selection.stroke=Stroke::new(1.,p.fg);
         v.window_stroke=Stroke::new(1.,p.divider);
@@ -63,15 +66,19 @@ impl Theme {
         v.widgets.open.bg_fill=p.hover;
         v.widgets.open.weak_bg_fill=p.hover;
         style.visuals=v;
-        ctx.set_style(style);
+        // Initial native system-theme events can arrive after app creation.
+        // Install the same selected palette in both style slots to prevent a flash
+        // or mixed light/dark widgets, even before the next UI frame.
+        ctx.set_style_of(egui::Theme::Dark,style.clone());
+        ctx.set_style_of(egui::Theme::Light,style);
     }
 }
 pub fn panel(fill:Color32)->egui::Frame {
-    egui::Frame::default().fill(fill).inner_margin(Margin::same(12))
+    egui::Frame::default().fill(fill).inner_margin(Margin::same(10))
 }
 pub fn accent(label:&str,p:Palette)->egui::Button<'_>{
     egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).strong())
-        .fill(p.accent).stroke(Stroke::new(1.,p.accent))
+        .fill(p.accent).stroke(Stroke::new(1.,p.accent)).min_size(Vec2::new(36.,32.))
 }
 pub fn brand(ui:&mut egui::Ui,p:Palette){
     let (rect,_)=ui.allocate_exact_size(Vec2::splat(27.),egui::Sense::hover());
@@ -83,4 +90,35 @@ pub fn brand(ui:&mut egui::Ui,p:Palette){
     painter.line_segment([pt(8.,14.),pt(17.,7.)],stroke);
     painter.line_segment([pt(10.,13.),pt(18.,20.)],stroke);
     ui.label(egui::RichText::new("書き捨て.app").size(18.).strong().color(p.fg));
+}
+
+pub fn bar(fill:Color32)->egui::Frame{
+    egui::Frame::default().fill(fill).inner_margin(Margin::symmetric(12,8))
+}
+pub fn button(label:&str,p:Palette)->egui::Button<'_>{
+    egui::Button::new(egui::RichText::new(label).color(p.fg).size(14.))
+        .min_size(Vec2::new(36.,32.))
+}
+pub fn input_style(ui:&mut egui::Ui,p:Palette){
+    ui.visuals_mut().extreme_bg_color=p.control;
+    ui.visuals_mut().override_text_color=Some(p.fg);
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test] fn app_theme_overrides_both_native_theme_slots(){
+        let ctx=egui::Context::default();
+        for theme in [Theme::Dark,Theme::Light,Theme::Ocean]{
+            theme.apply(&ctx);
+            let p=theme.palette();
+            for mode in [egui::Theme::Dark,egui::Theme::Light]{
+                let style=ctx.style_of(mode);
+                assert_eq!(style.visuals.widgets.inactive.weak_bg_fill,p.control);
+                assert_eq!(style.visuals.override_text_color,Some(p.fg));
+                assert_eq!(style.visuals.extreme_bg_color,p.control);
+                assert_eq!(style.spacing.interact_size.y,32.);
+                assert_eq!(style.visuals.dark_mode,theme!=Theme::Light);
+            }
+        }
+    }
 }
