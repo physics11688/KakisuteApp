@@ -88,7 +88,7 @@ struct App{
     settings:Settings,dir:PathBuf,histories:[History;4],selections:[Selection;4],
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:Vec<diagnostic::Diagnostic>,show_raw:bool,run_lang:Lang,run_source:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,show_completion:bool,
-    suggestions:Vec<completion::Item>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,ime_active:bool,
+    suggestions:Vec<completion::Item>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,ime_active:bool,completion_rect:Option<egui::Rect>,scroll_completion:bool,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
 impl App{
@@ -102,7 +102,7 @@ impl App{
         Self{settings,dir,histories:std::array::from_fn(|_|History::default()),selections,restore:true,dirty:None,
             job:None,revision:u64::MAX,output:String::new(),diagnostics:Vec::new(),show_raw:false,run_lang:Lang::Python,run_source:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
-            open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,ime_active:false,
+            open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,ime_active:false,completion_rect:None,scroll_completion:false,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
@@ -150,7 +150,7 @@ impl App{
     fn complete(&mut self,force:bool){
         if self.ime_active{return}
         let (r,rows)=completion::complete(self.source(),self.selections[self.index()],self.settings.lang,force);
-        self.completion_range=r;self.completion_selection=self.selections[self.index()];self.suggestions=rows;self.selected=0;self.show_completion=!self.suggestions.is_empty();
+        self.completion_range=r;self.completion_selection=self.selections[self.index()];self.suggestions=rows;self.selected=0;self.scroll_completion=true;self.show_completion=!self.suggestions.is_empty();
     }
     fn accept(&mut self,n:usize){
         if self.completion_selection!=self.selections[self.index()]{self.show_completion=false;return}
@@ -214,7 +214,11 @@ impl App{
         });
         if ime_event||self.ime_active{self.show_completion=false;return}
         if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Enter)){self.run(false)}
-        if !focused{self.show_completion=false;return}
+        if !focused{
+            let in_popup=ctx.input(|i|i.pointer.hover_pos().is_some_and(|pos|self.completion_rect.is_some_and(|r|r.contains(pos))));
+            if !in_popup{self.show_completion=false;}
+            return
+        }
         if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Z)||i.consume_key(Modifiers::COMMAND,Key::Y)){self.undo(true)}
         else if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND,Key::Z)){self.undo(false)}
         if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND,Key::Slash)){self.comment()}
@@ -225,8 +229,8 @@ impl App{
         }){self.cut(ctx)}
         if self.show_completion{
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){self.show_completion=false;return}
-            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowDown)){self.selected=(self.selected+1)%self.suggestions.len()}
-            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowUp)){self.selected=(self.selected+self.suggestions.len()-1)%self.suggestions.len()}
+            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowDown)){self.selected=(self.selected+1)%self.suggestions.len();self.scroll_completion=true}
+            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowUp)){self.selected=(self.selected+self.suggestions.len()-1)%self.suggestions.len();self.scroll_completion=true}
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Tab)||i.consume_key(Modifiers::NONE,Key::Enter)){self.accept(self.selected);return}
         }
     }
@@ -476,7 +480,8 @@ impl eframe::App for App{
                 let x=rect.left().clamp(screen.left()+8.,(screen.right()-width-16.).max(screen.left()+8.));
                 let y=if rect.bottom()+height+8.>screen.bottom(){(rect.top()-height-5.).max(screen.top()+8.)}else{rect.bottom()+5.};
                 let mut choose=None;
-                egui::Area::new(egui::Id::new("completion-popup")).order(egui::Order::Foreground).fixed_pos(egui::pos2(x,y)).show(ctx,|ui|{
+                let scroll_selected=std::mem::take(&mut self.scroll_completion);
+                let area=egui::Area::new(egui::Id::new("completion-popup")).order(egui::Order::Foreground).fixed_pos(egui::pos2(x,y)).show(ctx,|ui|{
                     egui::Frame::popup(ui.style()).fill(p.surface).stroke(egui::Stroke::new(1.,p.border)).inner_margin(egui::Margin::same(6)).show(ui,|ui|{
                         ui.set_width(width);
                         egui::ScrollArea::vertical().max_height(height).id_salt("completion-list").show(ui,|ui|{
@@ -484,7 +489,7 @@ impl eframe::App for App{
                                 let title=format!("{}{}   ·   {}",item.name,if item.call{"()"}else{""},item.kind);
                                 let response=ui.add(egui::Button::new(RichText::new(title).monospace().size(14.)).selected(n==self.selected).min_size(egui::vec2(ui.available_width(),28.))).on_hover_cursor(egui::CursorIcon::PointingHand);
                                 if n==self.selected{
-                                    response.scroll_to_me(Some(egui::Align::Center));
+                                    if scroll_selected{response.scroll_to_me(Some(egui::Align::Center));}
                                     if !item.signature.is_empty(){ui.label(RichText::new(&item.signature).monospace().size(12.).color(p.good));}
                                     if !item.description.is_empty(){ui.label(RichText::new(&item.description).size(12.).color(p.muted));}
                                 }
@@ -494,8 +499,9 @@ impl eframe::App for App{
                         ui.label(RichText::new("↑ ↓ 選択   Tab / Enter 確定   Esc 閉じる").small().color(p.muted));
                     });
                 });
+                self.completion_rect=Some(area.response.rect);
                 if let Some(n)=choose{self.accept(n);}
-            }
+            }else{self.completion_rect=None;}
         });
         // Optional CI readiness marker, written once after laying out the editor.
         if let Some(path)=self.bench_ready.take(){let _=std::fs::write(path,b"ready");}
