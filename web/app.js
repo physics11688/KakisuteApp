@@ -202,7 +202,7 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
  }
  if(e.key==="Escape"){hideCompletion();hint.hidden=true;return}
  if(e.key==="Tab"){e.preventDefault();replace(" ".repeat(4-(line.length%4)));return}
- if(e.key==="Enter"){e.preventDefault();let more=(lang==="py"?/:\s*$/.test(line):/\{\s*$/.test(line))?"    ":"";const pair=lang!=="py"&&more&&s[b]==="}";let t="\n"+indent+more;replace(t+(pair?"\n"+indent:""),a,b,t.length);return}
+ if(e.key==="Enter"){e.preventDefault();hideCompletion();const edit=engine.newlineEdit(lang,s,a,b);replace(edit.text,edit.start,edit.end,edit.caret);return}
  const pairs={"(":")","[":"]","{":"}",'"':'"',"'":"'"};if(a===b&&Object.values(pairs).includes(e.key)&&s[a]===e.key){e.preventDefault();src.setSelectionRange(a+1,a+1);return}
  if(pairs[e.key]){e.preventDefault();replace(e.key+s.slice(a,b)+pairs[e.key],a,b,1+b-a);return}
  if(e.key==="Backspace"&&a===b&&a>0){if(pairs[s[a-1]]&&pairs[s[a-1]]===s[a]){e.preventDefault();replace("",a-1,a+1);return}if(/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a)}}

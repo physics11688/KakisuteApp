@@ -216,7 +216,7 @@ members.go=goMembers;
 const goPaths={"fmt":"fmt","math":"math","strings":"strings","strconv":"strconv","os":"os","time":"time","rand":"math/rand","sort":"sort","bufio":"bufio","errors":"errors","json":"encoding/json","utf8":"unicode/utf8"};
 const idStart=/[\p{L}_$]/u,idPart=/[\p{L}\p{N}_$]/u;
 // Preserve indices, mask strings/comments, and flag a caret inside them.
-function lex(text,lang){
+function lex(text,lang,preserveLiterals=false){
  let masked=text.split(""),i=0,inside=false;
  while(i<text.length){
   const start=i, ch=text[i];
@@ -228,7 +228,7 @@ function lex(text,lang){
   else {i++;continue}
   if(line){while(i<text.length&&text[i]!=="\n")i++;closed=i<text.length}
   else {while(i<text.length){if(close!=="*/"&&close!=="\x60"&&text[i]==="\\"){i=Math.min(i+2,text.length);continue}if(text.startsWith(close,i)){i+=close.length;closed=true;break}if(close.length===1&&close!=="\x60"&&text[i]==="\n"){closed=true;break}i++}}
-  for(let j=start;j<i;j++)if(text[j]!=="\n")masked[j]=" ";
+  for(let j=start;j<i;j++)if(text[j]!=="\n")masked[j]=preserveLiterals&&close&&close!=="*/"?"x":" ";
   inside=i===text.length&&!closed;
  }
  return {masked:masked.join(""),inside};
@@ -365,6 +365,20 @@ function missingGoImport(code,path){
  const offset=pkg.index+pkg[0].length;
  return {offset,text:'\n\nimport "'+path+'"'};
 }
-const engine={complete,signature,lookup,missingHeader,missingGoImport};
+// Enter is a single reversible edit. Ignore delimiters inside comments and
+// string literals; keep the existing whitespace style of the current line.
+function newlineEdit(lang,code,start,end=start){
+ const pre=code.slice(0,start),line=pre.slice(pre.lastIndexOf("\n")+1);
+ const indent=line.match(/^[ \t]*/)[0],unit=indent.includes("\t")?"\t":"    ";
+ const masked=lex(pre,lang,true).masked,syntax=masked.slice(masked.lastIndexOf("\n")+1).trimEnd();
+ const opener=syntax.slice(-1),closer={"(":")","[":"]","{":"}"}[opener];
+ const colon=opener===":"&&(lang==="py"?/^[ \t]*(?:(?:async\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b|[)\]}])/.test(syntax):/^[ \t]*(?:case\b|default\b)/.test(syntax));
+ const more=closer||colon?unit:"";
+ const after=code.slice(end),spaces=after.match(/^[ \t]*/)[0];
+ const paired=!!closer&&line.trimEnd().endsWith(opener)&&after[spaces.length]===closer;
+ const first="\n"+indent+more;
+ return {start,end:end+(paired?spaces.length:0),text:first+(paired?"\n"+indent:""),caret:first.length};
+}
+const engine={complete,signature,lookup,missingHeader,missingGoImport,newlineEdit};
 if(typeof module!=="undefined"&&module.exports)module.exports=engine;else root.KakisuteCompletion=engine;
 })(globalThis);

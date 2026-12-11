@@ -132,6 +132,18 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await source.press("Control+a");await page.keyboard.type("# pri");assert.equal(await page.locator("#suggest").isHidden(),true);
   await source.press("Control+a");await page.keyboard.type("pri");await source.press("Escape");assert.equal(await page.locator("#suggest").isHidden(),true);
   assert.equal(await source.inputValue(),"pri");
+  // Real Enter key, auto-indentation, paired braces, and atomic undo.
+  await source.focus();await source.press("Control+a");await page.keyboard.insertText("if True: # comment");
+  await source.press("Enter");assert.equal(await source.inputValue(),"if True: # comment\n    ");
+  await page.keyboard.type("x = 1");await source.press("Enter");assert.equal(await source.inputValue(),"if True: # comment\n    x = 1\n    ");
+  await source.press("Control+z");assert.equal(await source.inputValue(),"if True: # comment\n    x = 1");
+  for(const lang of ["c","java","go"]){
+    await page.locator('[data-lang="'+lang+'"]').click();
+    await source.focus();await source.press("Control+a");await page.keyboard.insertText("    if (x) {}");
+    await source.press("ArrowLeft");await source.press("Enter");
+    assert.equal(await source.inputValue(),"    if (x) {\n        \n    }");
+    await source.press("Control+z");assert.equal(await source.inputValue(),"    if (x) {}");
+  }
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();

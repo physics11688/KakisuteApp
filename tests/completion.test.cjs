@@ -73,3 +73,21 @@ test("Go completion, import aliases and local function results",()=>{
  assert.equal(missingGoImport('package main\nimport "fmt"\n',"fmt"),null);
  assert.equal(missingGoImport('package main\nimport (\n f "fmt"\n)\n',"fmt"),null);
 });
+
+test("newline preserves indentation and ignores strings/comments",()=>{
+ const {newlineEdit}=require("../web/completion.js");
+ for(const [lang,before,after,insert,tail] of [
+  ["py","if x: # comment","","\n    ",""],
+  ["py","    print('日本語')","","\n    ",""],
+  ["py","    # if x:","","\n    ",""],
+  ["py","x = ':'","","\n",""],
+  ["py","if x: print('a')","","\n",""],
+  ["c","    if (x) {","}","\n        ","\n    }"],
+  ["java","    if (x) { // note","","\n        ",""],
+  ["go","\tif x {","}","\n\t\t","\n\t}"],
+ ]){
+  const code=before+after,e=newlineEdit(lang,code,before.length);
+  assert.equal(code.slice(0,e.start)+e.text+code.slice(e.end),before+insert+tail,code);
+  assert.equal(e.start+e.caret,before.length+insert.length,code);
+ }
+});
