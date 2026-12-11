@@ -134,6 +134,6 @@ src.addEventListener("mousemove",e=>{
 });
 function hideHover(){clearTimeout(hoverTimer);hover.hidden=true;hoverPoint=null}
 src.addEventListener("mouseleave",hideHover);src.addEventListener("scroll",hideHover);src.addEventListener("keydown",hideHover);
-document.addEventListener("keydown",e=>{if(!e.isComposing&&!composing&&e.shiftKey&&e.altKey&&e.key.toLowerCase()==="f"){e.preventDefault();format()}});
+document.addEventListener("keydown",e=>{if(!$("shortcutsDialog").open&&!e.isComposing&&!composing&&e.shiftKey&&e.altKey&&e.key.toLowerCase()==="f"){e.preventDefault();format()}});
 globalThis.KakisuteTools={paint,schedule};
 })();

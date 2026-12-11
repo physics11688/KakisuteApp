@@ -217,7 +217,7 @@ document.addEventListener("dragover",e=>e.preventDefault());document.addEventLis
 $("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
 $("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
 for(const b of document.querySelectorAll("[data-lang]"))b.onclick=()=>switchLang(b.dataset.lang);
-document.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
+document.addEventListener("keydown",e=>{if($("shortcutsDialog").open||e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
 
 // The browser's native undo stack cannot reliably include our programmatic
 // edits. Track ordinary input and editor commands in one per-language history.
@@ -393,3 +393,15 @@ window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLiv
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
 (async()=>{try{const x=await api("settings");templates=x.templates;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+const shortcutsDialog=$("shortcutsDialog");
+let shortcutPreviousFocus=null;
+$("shortcutsOpen").onclick=()=>{
+ if(shortcutsDialog.open)return;
+ shortcutPreviousFocus=document.activeElement;
+ hideCompletion();hint.hidden=true;
+ const mac=/Mac|iPhone|iPad/.test(navigator.userAgentData?.platform||navigator.platform||"");
+ for(const key of shortcutsDialog.querySelectorAll("kbd[data-win]"))key.textContent=mac?key.dataset.mac:key.dataset.win;
+ shortcutsDialog.showModal();
+};
+$("shortcutsClose").onclick=()=>shortcutsDialog.close();
+shortcutsDialog.addEventListener("close",()=>{if(shortcutPreviousFocus?.isConnected)shortcutPreviousFocus.focus({preventScroll:true});shortcutPreviousFocus=null;});

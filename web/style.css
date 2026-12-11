@@ -160,3 +160,17 @@ html[data-theme="ocean"]{
 
 #suggest button:hover{background:var(--hover);color:var(--fg)}
 #suggest button[aria-selected="true"]{background:var(--selected);color:var(--selected-fg)}
+
+#shortcutsOpen{white-space:nowrap}
+#shortcutsDialog{width:min(620px,calc(100vw - 28px));max-height:calc(100dvh - 36px);padding:0;border:1px solid var(--popup-border);border-radius:14px;background:var(--popup);color:var(--fg);box-shadow:0 16px 60px var(--shadow);overflow:hidden}
+#shortcutsDialog::backdrop{background:#0008}
+.shortcut-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid var(--divider)}
+.shortcut-head h2{font-size:19px;margin:0 0 6px}
+.shortcut-head p,.shortcut-note{margin:0;font-size:13px;color:var(--muted);line-height:1.6}
+.shortcut-body{max-height:calc(100dvh - 150px);overflow:auto;padding:16px 22px}
+.shortcut-body h3{font-size:13px;margin:18px 0 6px;color:var(--muted)}
+.shortcut-body dl{margin:0}
+.shortcut-body dl>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--divider)}
+.shortcut-body dd{margin:0;text-align:right}
+.shortcut-body kbd{display:inline-block;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--control);border:1px solid var(--border);border-radius:5px;padding:3px 7px;white-space:normal}
+.shortcut-body .shortcut-note:last-child{margin-top:16px}

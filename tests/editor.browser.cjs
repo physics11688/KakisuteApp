@@ -170,6 +170,17 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await source.fill("print(unknown_variable)");
   await page.waitForFunction(()=>/警告 [1-9]/.test(document.querySelector("#checkStatus").textContent));
   assert.match(await page.locator("#problems").innerText(),/unknown_variable/);
+  const help=page.locator("#shortcutsDialog");
+  const beforeHelp=await source.inputValue();
+  await page.locator("#shortcutsOpen").click();
+  assert.equal(await help.isVisible(),true);
+  assert.match(await help.innerText(),/キーボードショートカット/);
+  assert.match(await help.innerText(),/Ctrl \+ Shift \+ Enter/);
+  await page.keyboard.press("Control+Shift+c");
+  assert.equal(await source.inputValue(),beforeHelp);
+  await page.keyboard.press("Escape");await help.waitFor({state:"hidden"});
+  await page.locator("#shortcutsOpen").click();await page.locator("#shortcutsClose").click();
+  assert.equal(await help.isHidden(),true);
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();
