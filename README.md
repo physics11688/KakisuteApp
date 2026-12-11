@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.1.8 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.8) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.1.9 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.9) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -95,3 +95,7 @@ Go版の診断辞書をRustに移植し、Javaの日本語エラーも認識し�
 ### v0.1.8
 
 改行時に現在の字下げを引き継ぎ、Pythonのブロック開始（:）、各言語の開き括弧などの後は1段深くします。対応する閉じ括弧の直前では空行を作り、閉じ括弧を元の深さに配置します。文字列・コメントの記号は無視し、改行と字下げは一度のUndoで取り消せます。
+
+### v0.1.9
+
+括弧と引用符の自動ペアを追加し、文字列・コメント中の記号、閉じ記号のスキップ、選択範囲を囲む操作、空ペアのBackspace削除を文脈に応じて処理します。Goのバッククォートにも対応します。IMEや貼り付けは自動ペアの対象外です。

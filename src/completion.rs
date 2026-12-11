@@ -22,9 +22,10 @@ fn local(lang:Lang,name:&str,kind:&str)->Item{Item{lang:lang_key(lang).into(),sc
 // Keep byte offsets intact, including Japanese identifiers. A masked Unicode
 // codepoint occupies the same number of ASCII spaces as its UTF-8 bytes.
 fn mask(text:&str,lang:Lang)->(String,bool){mask_with_literals(text,lang,false)}
-fn mask_with_literals(text:&str,lang:Lang,preserve_literals:bool)->(String,bool){
+fn mask_with_literals(text:&str,lang:Lang,preserve_literals:bool)->(String,bool){let (s,c)=lex_context(text,lang,preserve_literals);(s,c.is_some())}
+fn lex_context(text:&str,lang:Lang,preserve_literals:bool)->(String,Option<&str>){
     let mut out=text.as_bytes().to_vec();
-    let mut i=0;let mut inside=false;
+    let mut i=0;let mut context=None;
     while i<text.len(){
         let tail=&text[i..];let ch=tail.chars().next().unwrap();
         let line=(lang==Lang::Python&&ch=='#')||(lang!=Lang::Python&&tail.starts_with("//"));
@@ -43,9 +44,9 @@ fn mask_with_literals(text:&str,lang:Lang,preserve_literals:bool)->(String,bool)
             i+=c.len_utf8();
         }
         for byte in &mut out[start..i]{if *byte!=b'\n'{*byte=if preserve_literals&&quote{b'x'}else{b' '}}}
-        inside=i==text.len()&&!closed;
+        context=if i==text.len()&&!closed{Some(if line||block{"comment"}else{close})}else{None};
     }
-    (String::from_utf8(out).unwrap(),inside)
+    (String::from_utf8(out).unwrap(),context)
 }
 fn regex(slot:&'static OnceLock<Regex>,pat:&str)->&'static Regex{slot.get_or_init(||Regex::new(pat).unwrap())}
 fn rows(lang:Lang,scope:&str)->Vec<Item>{dictionary().iter().filter(|r|r.lang==lang_key(lang)&&r.scope==scope).cloned().collect()}
@@ -261,5 +262,76 @@ mod indentation_tests{
         assert_eq!(text,"if True:\n    ");
         let mut history=History::default();history.record(before,&text,sel,after);
         assert_eq!(history.undo(&mut text),Some(sel));assert_eq!(text,before);
+    }
+}
+
+fn matching(c:char,lang:Lang)->Option<char>{
+    match c{'('=>Some(')'), '['=>Some(']'), '{'=>Some('}'), '\''=>Some('\''), '"'=>Some('"'), '\x60' if lang==Lang::Go=>Some('\x60'), _=>None}
+}
+fn escaped(s:&str)->bool{s.bytes().rev().take_while(|b|*b==b'\\').count()%2==1}
+pub fn pair_edit(code:&str,sel:Selection,lang:Lang,key:Option<char>)->Option<(String,Selection)>{
+    let r=sel.range();let start=byte_at(code,r.start);let end=byte_at(code,r.end);
+    let pre=&code[..start];let next=code[end..].chars().next();
+    let (masked,context)=lex_context(pre,lang,false);
+    let make=|a:usize,b:usize,text:&str,selection:Selection|{
+        let mut s=code.to_owned();s.replace_range(a..b,text);Some((s,selection))
+    };
+    let Some(key)=key else{
+        if start!=end{return None}
+        let prev=pre.chars().last()?;
+        let matching=matching(prev,lang)?;
+        if next!=Some(matching){return None}
+        let a=start-prev.len_utf8();let prior=&code[..a];
+        if lex_context(prior,lang,false).1.is_some()||(prev==matching&&escaped(prior)){return None}
+        return make(a,end+matching.len_utf8(),"",Selection::at(r.start-1))
+    };
+    let close=matching(key,lang);let quoted=close==Some(key);
+    if close.is_none()&&!matches!(key,')'|']'|'}'){return None}
+    if start!=end{
+        let close=close?;if context.is_some(){return None}
+        let s=format!("{key}{}{close}",&code[start..end]);
+        let selection=Selection{anchor:sel.anchor+1,caret:sel.caret+1};
+        return make(start,end,&s,selection)
+    }
+    if let Some(context)=context{
+        if quoted&&!escaped(pre)&&context==key.to_string()&&next==Some(key){return Some((code.to_owned(),Selection::at(r.start+1)))}
+        return None
+    }
+    if !quoted&&matches!(key,')'|']'|'}')&&next==Some(key){
+        let mut stack=Vec::new();
+        for c in masked.chars(){
+            if matches!(c,'('| '['|'{'){stack.push(c)}
+            else if matches!(c,')'|']'|'}')&&stack.last().and_then(|c|matching(*c,lang))==Some(c){stack.pop();}
+        }
+        if stack.last().and_then(|c|matching(*c,lang))==Some(key){return Some((code.to_owned(),Selection::at(r.start+1)))}
+    }
+    let close=close?;
+    if quoted&&escaped(pre){return None}
+    if key=='('&&next==Some('(')&&pre.chars().last().is_some_and(id){return Some((code.to_owned(),Selection::at(r.start+1)))}
+    if next.is_some_and(|c|!c.is_whitespace()&&!matches!(c,')'|']'|'}'|';'|','|':')){return None}
+    if quoted&&pre.chars().last().is_some_and(id){
+        let a=pre.char_indices().rev().find(|(_,c)|!id(*c)).map_or(0,|(i,c)|i+c.len_utf8());
+        if lang!=Lang::Python||!matches!(pre[a..].to_ascii_lowercase().as_str(),"r"|"u"|"b"|"f"|"br"|"rb"|"fr"|"rf"){return None}
+    }
+    make(start,end,&format!("{key}{close}"),Selection::at(r.start+1))
+}
+#[cfg(test)]
+mod pair_tests{
+    use super::*;
+    fn at(s:&str,i:usize,key:Option<char>)->Option<(String,Selection)>{pair_edit(s,Selection::at(i),Lang::Python,key)}
+    #[test]fn pairs_and_caret(){
+        assert_eq!(at("print",5,Some('(')),Some(("print()".into(),Selection::at(6))));
+        assert_eq!(at("print()",5,Some('(')),Some(("print()".into(),Selection::at(6))));
+        assert_eq!(at("print()",6,Some(')')),Some(("print()".into(),Selection::at(7))));
+        assert_eq!(at("print()",6,Some('(')),Some(("print(())".into(),Selection::at(7))));
+        assert_eq!(at("x = \"\"",5,Some('"')),Some(("x = \"\"".into(),Selection::at(6))));
+        assert_eq!(at("x = \"\"",5,None),Some(("x = ".into(),Selection::at(4))));
+    }
+    #[test]fn contexts(){
+        for (s,key) in [("# comment",'('),("print(\"abc",'\''),("x = \"a\\",'"')]{assert!(at(s,s.chars().count(),Some(key)).is_none(),"{s}")}
+        assert!(at("x = \"()\"",6,None).is_none());
+        assert!(at("x",0,Some('(')).is_none());
+        assert_eq!(pair_edit("日本語",Selection{anchor:0,caret:3},Lang::Java,Some('"')),Some(("\"日本語\"".into(),Selection{anchor:1,caret:4})));
+        assert_eq!(pair_edit("",Selection::at(0),Lang::Go,Some('\x60')),Some(("\x60\x60".into(),Selection::at(1))));
     }
 }

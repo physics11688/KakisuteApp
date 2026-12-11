@@ -231,6 +231,24 @@ impl App{
             let (code,sel)=completion::newline_edit(self.source(),self.selections[self.index()],self.settings.lang);
             self.replace(code,sel);return
         }
+        let pair_key=ctx.input(|i|{
+            if i.events.iter().any(|e|matches!(e,egui::Event::Paste(_)|egui::Event::Cut|egui::Event::Ime(_))){return None}
+            let mut text=i.events.iter().filter_map(|e|if let egui::Event::Text(s)=e{Some(s.as_str())}else{None});
+            if let Some(s)=text.next(){
+                let mut chars=s.chars();let c=chars.next()?;
+                if chars.next().is_none()&&text.next().is_none()&&"()[]{}\"'\x60".contains(c){return Some(Some(c))}
+            }else if !i.modifiers.command&&!i.modifiers.ctrl&&!i.modifiers.alt&&i.key_pressed(Key::Backspace){return Some(None)}
+            None
+        });
+        if let Some(key)=pair_key{
+            if let Some((code,sel))=completion::pair_edit(self.source(),self.selections[self.index()],self.settings.lang,key){
+                ctx.input_mut(|i|{
+                    if let Some(c)=key{i.events.retain(|e|!matches!(e,egui::Event::Text(s) if s.chars().eq(std::iter::once(c))));}
+                    else{i.consume_key(Modifiers::NONE,Key::Backspace);}
+                });
+                self.replace(code,sel);return
+            }
+        }
         if self.show_completion&&self.completion_selection!=self.selections[self.index()]{self.show_completion=false;}
         if self.show_completion{
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){self.show_completion=false;return}
@@ -529,5 +547,5 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.1.8",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.1.9",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }
