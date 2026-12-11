@@ -4,6 +4,7 @@ mod runner;
 mod appearance;
 mod diagnostic;
 mod completion;
+mod live_check;
 
 use eframe::egui::{self, Color32, FontId, FontFamily, Key, Modifiers, RichText, TextEdit};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
@@ -89,6 +90,7 @@ struct App{
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:Vec<diagnostic::Diagnostic>,show_raw:bool,run_lang:Lang,run_source:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,show_completion:bool,
     suggestions:Vec<completion::Item>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,ime_active:bool,completion_rect:Option<egui::Rect>,scroll_completion:bool,
+    live:live_check::Live,show_live:bool,force_live:bool,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
 impl App{
@@ -103,6 +105,7 @@ impl App{
             job:None,revision:u64::MAX,output:String::new(),diagnostics:Vec::new(),show_raw:false,run_lang:Lang::Python,run_source:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
             open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,ime_active:false,completion_rect:None,scroll_completion:false,
+            live:live_check::Live::new(),show_live:false,force_live:false,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
@@ -162,6 +165,7 @@ impl App{
     fn running(&self)->bool{self.job.as_ref().is_some_and(|j|!j.done())}
     fn run(&mut self,check:bool){
         if self.running(){return}
+        self.show_live=false;
         self.output.clear();self.diagnostics.clear();self.revision=u64::MAX;self.status="実行中".into();self.show_raw=false;self.run_lang=self.settings.lang;self.run_source=self.source().to_owned();
         self.job=Some(runner::Job::start(self.settings.lang,self.source().into(),self.args.clone(),self.settings.interactive,check));
     }
@@ -272,6 +276,10 @@ impl App{
             self.status="実行後にコードが変更されました。再検査してください。".into();return
         }
         self.settings.lang=self.run_lang;
+        self.jump_to_line(line,column);
+    }
+    fn jump_to_line(&mut self,line:usize,column:usize){
+        if line==0{return}
         let i=self.index();
         let mut lines=self.settings.drafts[i].split_inclusive('\n');
         let start:usize=lines.by_ref().take(line.saturating_sub(1)).map(|s|s.chars().count()).sum();
@@ -279,9 +287,47 @@ impl App{
         let caret=start+column.saturating_sub(1).min(len);
         self.selections[i]=Selection::at(caret);self.restore=true;self.mark_dirty();
     }
+    fn live_ui(&mut self,ui:&mut egui::Ui,p:Palette){
+        ui.horizontal(|ui|{
+            ui.label(RichText::new("コード診断").size(14.).strong().color(p.fg));
+            if ui.add(appearance::quiet("実行結果",p)).clicked(){self.show_live=false;}
+            if ui.add(appearance::quiet("再検査",p)).clicked(){self.force_live=true;}
+        });
+        ui.separator();
+        let valid=self.live.matches(self.settings.lang,self.source());
+        let mut jump=None;
+        if !valid||matches!(self.live.state,live_check::State::Waiting|live_check::State::Checking){
+            ui.label(RichText::new("検査中…").color(p.muted));
+        }else if self.live.state==live_check::State::Unavailable{
+            ui.label(RichText::new("検査できません").color(p.warning).strong());
+            ui.label(&self.live.failure);
+        }else if self.live.state==live_check::State::TooLarge{
+            ui.label("自動検査の容量上限を超えています。「再検査」で手動検査できます。");
+        }else if self.live.diagnostics.is_empty(){
+            ui.label(RichText::new("検査でエラー・警告は見つかりませんでした").color(p.good));
+        }else{
+            egui::ScrollArea::vertical().id_salt("live-diagnostics").show(ui,|ui|{
+                for d in &self.live.diagnostics{
+                    let color=if d.is_error(){p.error}else{p.warning};
+                    egui::Frame::default().fill(p.surface).corner_radius(egui::CornerRadius::same(7)).inner_margin(egui::Margin::same(10)).show(ui,|ui|{
+                        ui.set_min_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui|{
+                            ui.label(RichText::new(if d.is_error(){"● エラー"}else{"▲ 警告"}).color(color).strong());
+                            if d.line>0&&ui.link(format!("{}行目",d.line)).on_hover_text("該当行に移動").clicked(){jump=Some((d.line,d.column));}
+                        });
+                        ui.label(&d.help);ui.label(RichText::new(&d.original).color(p.muted).small());
+                    });
+                    ui.add_space(5.);
+                }
+            });
+        }
+        if let Some((line,column))=jump{self.jump_to_line(line,column);}
+    }
     fn console_ui(&mut self,ui:&mut egui::Ui,p:Palette){
+        if self.show_live{self.live_ui(ui,p);return}
         ui.horizontal(|ui|{
             ui.label(RichText::new("実行結果").size(14.).strong().color(p.fg));
+            if ui.add(appearance::quiet("コード診断",p)).clicked(){self.show_live=true;}
             if self.running(){ui.label(RichText::new("● 実行中").color(p.good).small());}
             let errors=self.diagnostics.iter().filter(|d|d.is_error()).count();
             let warnings=self.diagnostics.len()-errors;
@@ -359,6 +405,11 @@ impl eframe::App for App{
         if was_running||self.running(){ctx.request_repaint_after(Duration::from_millis(50))}
         if self.dirty.is_some(){ctx.request_repaint_after(Duration::from_millis(500))}
         self.save_if_needed(false);
+        let lang=self.settings.lang;
+        let source=&self.settings.drafts[lang.index()];
+        let force=std::mem::take(&mut self.force_live);
+        self.live.tick(lang,source,self.ime_active,force);
+        if self.live.pending(){ctx.request_repaint_after(Duration::from_millis(80));}
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().filter_map(|f|f.path.clone()).next());
         if let Some(path)=dropped{self.open(&path)}
         let p=self.settings.theme.palette();
@@ -395,7 +446,7 @@ impl eframe::App for App{
             ui.horizontal_wrapped(|ui|{
                 let running=self.running();
                 if ui.add_enabled(!running,appearance::accent("▶ 実行",p)).on_hover_text("Ctrl / Cmd + Shift + Enter").clicked(){self.run(false)}
-                if ui.add_enabled(!running,appearance::button("検査",p)).clicked(){self.run(true)}
+                if ui.add(appearance::button("検査",p)).clicked(){self.force_live=true;self.show_live=true;ctx.request_repaint()}
                 if ui.add_enabled(running,appearance::button("■ 停止",p)).clicked(){if let Some(j)=&self.job{j.stop()}}
                 if self.settings.lang==Lang::Python&&ui.checkbox(&mut self.settings.interactive,"Python 対話").changed(){self.mark_dirty()}
                 ui.separator();
@@ -423,6 +474,20 @@ impl eframe::App for App{
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(self.settings.lang.name()).color(p.good).strong().small());
                 ui.label(RichText::new(format!("{} 行  {} 列",pre.bytes().filter(|b|*b==b'\n').count()+1,pre.rsplit('\n').next().unwrap_or("").chars().count()+1)).color(p.muted).small());
+                ui.separator();
+                let valid=self.live.matches(self.settings.lang,self.source());
+                let (label,color)=if !valid{("検査待ち".into(),p.muted)}else{match self.live.state{
+                    live_check::State::Waiting=>("検査待ち".into(),p.muted),
+                    live_check::State::Checking=>("検査中…".into(),p.muted),
+                    live_check::State::Unavailable=>("検査不可".into(),p.warning),
+                    live_check::State::TooLarge=>("自動検査対象外".into(),p.muted),
+                    live_check::State::Ready=>{
+                        let e=self.live.diagnostics.iter().filter(|d|d.is_error()).count();
+                        let w=self.live.diagnostics.len()-e;
+                        (format!("エラー {e} / 警告 {w}"),if e>0{p.error}else if w>0{p.warning}else{p.good})
+                    }
+                }};
+                if ui.add(egui::Button::new(RichText::new(label).color(color).small()).frame(false)).on_hover_text("コード診断を表示").clicked(){self.show_live=true;}
                 ui.separator();ui.label(RichText::new(&self.status).color(p.muted).small());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
                     ui.label(RichText::new("UTF-8  ·  Ctrl+Z 戻す  ·  Ctrl+/ コメント").color(p.muted).small());
@@ -448,6 +513,7 @@ impl eframe::App for App{
             let i=self.index();let id=self.id();let lang=self.settings.lang;let theme=self.settings.theme;let font=self.settings.font;
             let before_sel=self.selections[i];
             let before=self.settings.drafts[i].clone();
+            let marks=if self.live.matches(lang,&before){self.live.diagnostics.clone()}else{Vec::new()};
             if self.restore{
                 let mut state=TextEdit::load_state(ctx,id).unwrap_or_default();
                 state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(before_sel.anchor),CCursor::new(before_sel.caret))));
@@ -469,9 +535,12 @@ impl eframe::App for App{
                 ui.horizontal_top(|ui|{
                     // Both gutter and source use exactly the same row height.
                     let digits=rows.to_string().len().max(2);
-                    let line_numbers=(1..=rows).map(|n|format!("{n:>digits$}")).collect::<Vec<_>>().join("\n");
                     let mut gutter=LayoutJob::default();
-                    gutter.append(&line_numbers,0.,TextFormat{font_id:FontId::monospace(font),color:p.muted,line_height:Some(font*1.45),..Default::default()});
+                    for n in 1..=rows{
+                        let color=if marks.iter().any(|d|d.line==n&&d.is_error()){p.error}else if marks.iter().any(|d|d.line==n){p.warning}else{p.muted};
+                        let number=format!("{n:>digits$}{}",if n<rows{"\n"}else{""});
+                        gutter.append(&number,0.,TextFormat{font_id:FontId::monospace(font),color,line_height:Some(font*1.45),..Default::default()});
+                    }
                     gutter.wrap.max_width=f32::INFINITY;
                     ui.add(egui::Label::new(gutter).selectable(false));
                     ui.add_space(8.);
@@ -491,8 +560,47 @@ impl eframe::App for App{
                     if self.show_completion&&self.selections[i]!=self.completion_selection{self.show_completion=false;}
                     if output.response.changed(){
                         self.histories[i].record(&before,&self.settings.drafts[i],before_sel,self.selections[i]);
-                        self.show_completion=false;self.mark_dirty();
+                        self.show_completion=false;self.mark_dirty();ctx.request_repaint();
                         if ordinary_input&&output.response.has_focus()&&!self.ime_active{self.complete(false);}
+                    }
+                    // Paint squiggles above the editor without mutating its
+                    // galley, cursor offsets, syntax colors or undo history.
+                    if !output.response.changed()&&!marks.is_empty(){
+                        let painter=ui.painter().with_clip_rect(output.text_clip_rect);
+                        let mut offset=0;
+                        let pointer=ctx.input(|i|i.pointer.hover_pos());
+                        let mut hovered=None;
+                        for (index,line) in before.split('\n').enumerate(){
+                            let count=line.chars().count();
+                            if let Some(d)=marks.iter().filter(|d|d.line==index+1).min_by_key(|d|!d.is_error()){
+                                let leading=line.chars().take_while(|c|c.is_whitespace()).count();
+                                // Compiler columns use different units. Mark the
+                                // complete non-blank line rather than invent a
+                                // precise source span.
+                                let a=output.galley.pos_from_cursor(&output.galley.from_ccursor(CCursor::new(offset+leading))).translate(output.galley_pos.to_vec2());
+                                let b=output.galley.pos_from_cursor(&output.galley.from_ccursor(CCursor::new(offset+count))).translate(output.galley_pos.to_vec2());
+                                let left=a.left();let right=b.left().max(left+font*0.6);
+                                let y=a.bottom()-1.;
+                                let rect=egui::Rect::from_min_max(egui::pos2(left,a.top()),egui::pos2(right,a.bottom()+3.));
+                                if output.text_clip_rect.intersects(rect){
+                                    let color=if d.is_error(){p.error}else{p.warning};
+                                    let mut points=Vec::new();let mut x=left;let mut up=false;
+                                    // Bound paint work to the visible horizontal range.
+                                    if x<output.text_clip_rect.left(){x=output.text_clip_rect.left();}
+                                    let right=right.min(output.text_clip_rect.right());
+                                    while x<right{points.push(egui::pos2(x,y+if up{-1.3}else{1.3}));x+=2.5;up=!up;}
+                                    points.push(egui::pos2(right,y));
+                                    if points.len()>1{painter.add(egui::Shape::line(points,egui::Stroke::new(1.25,color)));}
+                                    if pointer.is_some_and(|pos|rect.contains(pos)&&output.text_clip_rect.contains(pos)){hovered=Some(d);}
+                                }
+                            }
+                            offset+=count+1;
+                        }
+                        if let Some(d)=hovered{
+                            if !self.show_completion{
+                                output.response.clone().on_hover_text(format!("{}\n{}",d.help,d.original));
+                            }
+                        }
                     }
                     if self.show_completion{
                         let cursor=output.galley.from_ccursor(CCursor::new(self.selections[i].caret));
@@ -547,5 +655,5 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.1.9",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.2.0",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }
