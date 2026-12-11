@@ -51,10 +51,10 @@ fn setup_fonts(ctx:&egui::Context)->bool{
     }
     ctx.set_fonts(fonts);true
 }
-fn layout_code(text:&str,lang:Lang,font:f32,theme:Theme,fg:Color32)->LayoutJob{
+fn layout_code(text:&str,lang:Lang,font:f32,theme:Theme)->LayoutJob{
     let mut job=LayoutJob::default();
     let p=theme.palette();
-    let (keyword,string,comment,number)=(p.keyword,p.string,p.comment,p.number);
+    let (keyword,string,comment,number,fg)=(p.keyword,p.string,p.comment,p.number,p.fg);
     let append=|job:&mut LayoutJob,t:&str,color|job.append(t,0.,TextFormat{font_id:FontId::monospace(font),color,line_height:Some(font*1.45),..Default::default()});
     // Deliberately simple lexer: bounded linear scanning, no background parser.
     let mut i=0;
@@ -412,6 +412,9 @@ impl eframe::App for App{
         if self.live.pending(){ctx.request_repaint_after(Duration::from_millis(80));}
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().filter_map(|f|f.path.clone()).next());
         if let Some(path)=dropped{self.open(&path)}
+        // Keep a single immutable theme snapshot for the whole frame. A theme
+        // selection is committed only after all panels have been laid out.
+        let mut next_theme=self.settings.theme;
         let p=self.settings.theme.palette();
         // Repair the style if a backend changes it after initialisation.
         if ctx.style().visuals.override_text_color!=Some(p.fg){self.settings.theme.apply(ctx);}
@@ -431,7 +434,7 @@ impl eframe::App for App{
                 egui::ComboBox::from_id_salt("theme").width(95.).selected_text(theme.name()).show_ui(ui,|ui|{
                     for t in [Theme::Dark,Theme::Light,Theme::Ocean]{ui.selectable_value(&mut theme,t,t.name());}
                 });
-                if theme!=self.settings.theme{self.settings.theme=theme;theme.apply(ctx);self.mark_dirty()}
+                next_theme=theme;
                 ui.label(RichText::new("テーマ").color(p.muted).small());
                 let mut font=self.settings.font;
                 egui::ComboBox::from_id_salt("font-size").width(56.).selected_text(format!("{font:.0}")).show_ui(ui,|ui|{
@@ -549,7 +552,7 @@ impl eframe::App for App{
                     let cache=&mut self.layout_cache;
                     let mut layouter=|ui:&egui::Ui,text:&str,_width:f32|{
                         if cache.as_ref().is_none_or(|(l,t,f,s,_)|*l!=lang||*t!=theme||*f!=font||s!=text){
-                            *cache=Some((lang,theme,font,text.to_owned(),layout_code(text,lang,font,theme,p.fg)));
+                            *cache=Some((lang,theme,font,text.to_owned(),layout_code(text,lang,font,theme)));
                         }
                         ui.fonts(|fonts|fonts.layout_job(cache.as_ref().unwrap().4.clone()))
                     };
@@ -644,6 +647,13 @@ impl eframe::App for App{
                 if let Some(n)=choose{self.accept(n);}
             }else{self.completion_rect=None;}
         });
+        if next_theme!=self.settings.theme{
+            self.settings.theme=next_theme;
+            next_theme.apply(ctx);
+            self.layout_cache=None;
+            self.mark_dirty();
+            ctx.request_repaint();
+        }
         // Optional CI readiness marker, written once after laying out the editor.
         if let Some(path)=self.bench_ready.take(){let _=std::fs::write(path,b"ready");}
     }
@@ -656,5 +666,24 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.2.0",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.2.1",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+}
+
+#[cfg(test)]
+mod theme_regressions{
+    use super::*;
+    #[test]
+    fn code_colors_follow_each_theme_in_both_switch_directions(){
+        let code="package main\n// comment\nfunc main() { fmt.Println(\"Hello\", 42) }\n";
+        for theme in [Theme::Dark,Theme::Light,Theme::Ocean,Theme::Light,Theme::Dark,Theme::Ocean]{
+            let p=theme.palette();
+            let job=layout_code(code,Lang::Go,16.,theme);
+            assert_eq!(job.text,code);
+            for (word,color) in [("package",p.keyword),("main",p.fg),("// comment",p.comment),("fmt",p.fg),(".",p.fg),("\"Hello\"",p.string),("42",p.number),("}",p.fg)]{
+                let pos=code.find(word).unwrap();
+                let section=job.sections.iter().find(|s|s.byte_range.contains(&pos)).unwrap();
+                assert_eq!(section.format.color,color,"wrong color for {word} in {}",theme.name());
+            }
+        }
+    }
 }

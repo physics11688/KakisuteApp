@@ -138,3 +138,23 @@ pub fn icon_button(label:&str,glyph:Glyph,p:Palette)->impl egui::Widget+'_{
     let symbol=match glyph{Glyph::Undo=>"↶",Glyph::Redo=>"↷",Glyph::Cut=>"✂"};
     action(format!("{symbol}  {label}"),p,false,false)
 }
+
+#[cfg(test)]
+mod contrast_regressions{
+    use super::*;
+    fn luminance(c:Color32)->f64{
+        let linear=|v:u8|{let x=f64::from(v)/255.;if x<=0.04045{x/12.92}else{((x+0.055)/1.055).powf(2.4)}};
+        0.2126*linear(c.r())+0.7152*linear(c.g())+0.0722*linear(c.b())
+    }
+    #[test]
+    fn all_editor_text_colors_have_readable_contrast(){
+        for theme in [Theme::Dark,Theme::Light,Theme::Ocean]{
+            let p=theme.palette();
+            for (name,fg) in [("text",p.fg),("keyword",p.keyword),("string",p.string),("comment",p.comment),("number",p.number),("line number",p.muted),("error",p.error),("warning",p.warning)]{
+                let x=luminance(fg);let y=luminance(p.editor);
+                let ratio=(x.max(y)+0.05)/(x.min(y)+0.05);
+                assert!(ratio>=4.5,"{} {name}: {ratio:.2}:1",theme.name());
+            }
+        }
+    }
+}
