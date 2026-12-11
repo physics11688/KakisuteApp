@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.1.6 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.6) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.1.7 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.1.7) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -87,3 +87,7 @@ Go版の診断辞書をRustに移植し、Javaの日本語エラーも認識し�
 ### v0.1.6
 
 補完候補のマウス選択時のフォーカスを保持し、候補一覧の自動スクロールはキーボード選択時だけ行うように変更しました。
+
+### v0.1.7
+
+補完ボタンを削除し、1文字目から入力に追従します。Tabまたはクリックで確定、Enterは改行、Escで閉じます。Backspace/Delete・IME確定後も候補を更新し、貼り付けや変換途中には候補を表示しません。

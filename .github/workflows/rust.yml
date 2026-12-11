@@ -38,6 +38,23 @@ jobs:
                 window=$(xdotool search --onlyvisible --pid "$pid" --name Kakisute | head -n 1)
                 mkdir -p ui-preview
                 import -window "$window" ui-preview/KakisuteRust-dark.png
+                xdotool windowfocus --sync "$window"
+                xdotool key --window "$window" ctrl+a
+                xdotool type --window "$window" --delay 100 pri
+                sleep 1
+                import -window "$window" ui-preview/KakisuteRust-completion.png
+                xdotool key --window "$window" Tab
+                for n in $(seq 1 30); do
+                  if test -f "$ready/config/KakisuteRust/settings.json" && python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="print()"'\'' "$ready/config/KakisuteRust/settings.json" 2>/dev/null; then break; fi
+                  sleep 0.2
+                done
+                python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="print()"'\'' "$ready/config/KakisuteRust/settings.json"
+                xdotool key --window "$window" ctrl+a
+                xdotool type --window "$window" --delay 80 pri
+                sleep 0.4
+                xdotool key --window "$window" Return
+                sleep 1
+                python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="pri\n"'\'' "$ready/config/KakisuteRust/settings.json"
                 exit 0
               fi
               sleep 0.2

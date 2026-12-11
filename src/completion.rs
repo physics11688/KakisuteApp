@@ -117,10 +117,10 @@ pub fn complete(code:&str,selection:Selection,lang:Lang,force:bool)->(Range<usiz
     let chain=code[..start].strip_suffix('.').map(|s|{
         let a=s.char_indices().rev().find(|(_,c)|!id(*c)&&*c!='.').map_or(0,|(i,c)|i+c.len_utf8());&s[a..]
     });
-    if chain.is_none()&&!force&&(word.chars().count()<2||!word.chars().next().is_some_and(ident_start)){return (start..end,vec![])}
+    if chain.is_none()&&!force&&(word.is_empty()||!word.chars().next().is_some_and(ident_start)){return (start..end,vec![])}
     let mut pool=if let Some(chain)=chain{resolve(lang,chain,code)}else{globals(lang,code)};
-    pool.retain(|r|r.name.starts_with(word)&&(force||r.name!=word));
-    pool.sort_by(|a,b|a.signature.is_empty().cmp(&b.signature.is_empty()).then(a.name.cmp(&b.name)));
+    pool.retain(|r|r.name.starts_with(word)&&(force||r.name!=word||r.call&&!code[end..].trim_start().starts_with('(')));
+    pool.sort_by(|a,b|(a.name!=word).cmp(&(b.name!=word)).then(a.signature.is_empty().cmp(&b.signature.is_empty())).then(a.name.cmp(&b.name)));
     pool.truncate(30);(start..end,pool)
 }
 pub fn insert(code:&str,range:Range<usize>,item:&Item,lang:Lang)->Option<(String,Selection)>{
@@ -130,7 +130,8 @@ pub fn insert(code:&str,range:Range<usize>,item:&Item,lang:Lang)->Option<(String
     let mut result=code.to_owned();
     let call=item.call&&!suffix.trim_start().starts_with('(');
     let text=if call{format!("{}()",item.name)}else{item.name.clone()};
-    let caret=range.start+item.name.len()+usize::from(call);
+    let existing=if item.call&&!call{suffix.find('(').map_or(0,|n|n+1)}else{0};
+    let caret=range.start+item.name.len()+usize::from(call)+existing;
     result.replace_range(range,&text);
     let mut caret=char_at(&result,caret);
     // Insert known C standard headers in the same undo transaction. Ignore
@@ -185,5 +186,24 @@ mod tests{
     #[test]fn c_include_and_go_import(){
         let s="int main(){\npri";let(r,v)=get(s,Lang::C);let(o,_)=insert(s,r,v.iter().find(|r|r.name=="printf").unwrap(),Lang::C).unwrap();assert!(o.starts_with("#include <stdio.h>\n"));
         let s="package main\nfunc main(){fmt.Pr";let(r,v)=get(s,Lang::Go);let(o,_)=insert(s,r,v.iter().find(|r|r.name=="Println").unwrap(),Lang::Go).unwrap();assert!(o.contains("import \"fmt\""));assert!(o.contains("fmt.Println()"));
+    }
+}
+
+#[cfg(test)]
+mod typing_tests{
+    use super::*;
+    #[test] fn first_letter_and_exact_callable(){
+        let (_,rows)=complete("p",Selection::at(1),Lang::Python,false);
+        assert!(rows.iter().any(|r|r.name=="print"));
+        let (range,rows)=complete("print",Selection::at(5),Lang::Python,false);
+        assert_eq!(rows[0].name,"print");
+        assert_eq!(insert("print",range,&rows[0],Lang::Python).unwrap().0,"print()");
+        assert!(!complete("print()",Selection::at(5),Lang::Python,false).1.iter().any(|r|r.name=="print"));
+    }
+    #[test] fn existing_bracket_places_caret_inside(){
+        let code="pri(42)";
+        let (r,rows)=complete(code,Selection::at(3),Lang::Python,false);
+        let (s,sel)=insert(code,r,rows.iter().find(|r|r.name=="print").unwrap(),Lang::Python).unwrap();
+        assert_eq!(s,"print(42)");assert_eq!(sel.caret,6);
     }
 }

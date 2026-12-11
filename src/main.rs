@@ -227,11 +227,13 @@ impl App{
             let cut=i.events.iter().any(|e|matches!(e,egui::Event::Cut));
             if cut{i.events.retain(|e|!matches!(e,egui::Event::Cut));}cut
         }){self.cut(ctx)}
+        if self.show_completion&&self.completion_selection!=self.selections[self.index()]{self.show_completion=false;}
         if self.show_completion{
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){self.show_completion=false;return}
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowDown)){self.selected=(self.selected+1)%self.suggestions.len();self.scroll_completion=true}
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::ArrowUp)){self.selected=(self.selected+self.suggestions.len()-1)%self.suggestions.len();self.scroll_completion=true}
-            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Tab)||i.consume_key(Modifiers::NONE,Key::Enter)){self.accept(self.selected);return}
+            if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Tab)){self.accept(self.selected);return}
+            if ctx.input(|i|[Key::Enter,Key::ArrowLeft,Key::ArrowRight,Key::Home,Key::End,Key::PageUp,Key::PageDown].iter().any(|k|i.key_pressed(*k))){self.show_completion=false;}
         }
     }
     fn save_if_needed(&mut self,force:bool){
@@ -385,7 +387,6 @@ impl eframe::App for App{
                 if ui.add(appearance::quiet("ファイル",p)).clicked(){self.show_open=!self.show_open}
                 if ui.add(appearance::quiet("VS Code",p)).clicked(){self.vscode()}
                 if ui.add(appearance::quiet("クリア",p)).on_hover_text("初期コードに戻す（Undo可能）").clicked(){self.clear()}
-                if ui.add(appearance::quiet("補完",p)).on_hover_text("Ctrl / Cmd + Space").clicked(){self.complete(true)}
             });
             if self.show_open{
                 ui.horizontal_wrapped(|ui|{
@@ -435,7 +436,13 @@ impl eframe::App for App{
             let visible_rows=((height-8.)/(font*1.45)).floor().max(1.) as usize;
             let width=ui.available_width();
             let mut popup_anchor=None;
-            let typed=ctx.input(|i|i.events.iter().any(|e|matches!(e,egui::Event::Text(s) if !s.is_empty()&&s.chars().all(|c|c.is_alphanumeric()||c=='_'||c=='.'))));
+            // Use the actual edit, not only Event::Text (IME commits and
+            // native key backends may deliver edits through other events).
+            let ordinary_input=ctx.input(|i|{
+                !i.events.iter().any(|e|matches!(e,egui::Event::Paste(_)|egui::Event::Cut))
+                &&(i.events.iter().any(|e|matches!(e,egui::Event::Text(_)|egui::Event::Ime(egui::ImeEvent::Commit(_))))
+                    ||i.key_pressed(Key::Backspace)||i.key_pressed(Key::Delete))
+            });
             egui::ScrollArea::both().id_salt("editor-scroll").auto_shrink([false,false]).show(ui,|ui|{
                 ui.horizontal_top(|ui|{
                     // Both gutter and source use exactly the same row height.
@@ -463,7 +470,7 @@ impl eframe::App for App{
                     if output.response.changed(){
                         self.histories[i].record(&before,&self.settings.drafts[i],before_sel,self.selections[i]);
                         self.show_completion=false;self.mark_dirty();
-                        if typed&&output.response.has_focus()&&!self.ime_active{self.complete(false);}
+                        if ordinary_input&&output.response.has_focus()&&!self.ime_active{self.complete(false);}
                     }
                     if self.show_completion{
                         let cursor=output.galley.from_ccursor(CCursor::new(self.selections[i].caret));
@@ -476,7 +483,7 @@ impl eframe::App for App{
             if let Some(rect)=popup_anchor{
                 let screen=ctx.screen_rect();
                 let width=380_f32.min(screen.width()-24.);
-                let height=(self.suggestions.len().min(7) as f32*49.+16.).min(360.);
+                let height=(self.suggestions.len().min(7) as f32*34.+68.).min(310.);
                 let x=rect.left().clamp(screen.left()+8.,(screen.right()-width-16.).max(screen.left()+8.));
                 let y=if rect.bottom()+height+8.>screen.bottom(){(rect.top()-height-5.).max(screen.top()+8.)}else{rect.bottom()+5.};
                 let mut choose=None;
@@ -490,13 +497,16 @@ impl eframe::App for App{
                                 let response=ui.add(egui::Button::new(RichText::new(title).monospace().size(14.)).selected(n==self.selected).min_size(egui::vec2(ui.available_width(),28.))).on_hover_cursor(egui::CursorIcon::PointingHand);
                                 if n==self.selected{
                                     if scroll_selected{response.scroll_to_me(Some(egui::Align::Center));}
-                                    if !item.signature.is_empty(){ui.label(RichText::new(&item.signature).monospace().size(12.).color(p.good));}
-                                    if !item.description.is_empty(){ui.label(RichText::new(&item.description).size(12.).color(p.muted));}
                                 }
                                 if response.clicked(){choose=Some(n)}
                             }
                         });
-                        ui.label(RichText::new("↑ ↓ 選択   Tab / Enter 確定   Esc 閉じる").small().color(p.muted));
+                        if let Some(item)=self.suggestions.get(self.selected){
+                            ui.separator();
+                            if !item.signature.is_empty(){ui.label(RichText::new(&item.signature).monospace().size(12.).color(p.good));}
+                            if !item.description.is_empty(){ui.label(RichText::new(&item.description).size(12.).color(p.muted));}
+                        }
+                        ui.label(RichText::new("↑ ↓ 選択   Tab 確定   Esc 閉じる").small().color(p.muted));
                     });
                 });
                 self.completion_rect=Some(area.response.rect);
@@ -515,5 +525,5 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.1.6",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.1.7",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }
