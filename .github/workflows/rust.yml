@@ -55,6 +55,18 @@ jobs:
                 xdotool key --window "$window" Return
                 sleep 1
                 python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="pri\n"'\'' "$ready/config/KakisuteRust/settings.json"
+                xdotool key --window "$window" ctrl+a
+                xdotool type --window "$window" --delay 80 "if True:"
+                xdotool key --window "$window" Return
+                sleep 1
+                python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="if True:\n    "'\'' "$ready/config/KakisuteRust/settings.json"
+                xdotool type --window "$window" --delay 80 "x = 1"
+                xdotool key --window "$window" Return
+                sleep 1
+                python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="if True:\n    x = 1\n    "'\'' "$ready/config/KakisuteRust/settings.json"
+                xdotool key --window "$window" ctrl+z
+                sleep 1
+                python3 -c '\''import json,sys; assert json.load(open(sys.argv[1]))["drafts"][0]=="if True:\n    x = 1"'\'' "$ready/config/KakisuteRust/settings.json"
                 exit 0
               fi
               sleep 0.2

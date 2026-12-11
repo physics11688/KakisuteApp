@@ -213,7 +213,7 @@ impl App{
             seen
         });
         if ime_event||self.ime_active{self.show_completion=false;return}
-        if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Enter)){self.run(false)}
+        if ctx.input_mut(|i|i.consume_key(Modifiers::COMMAND|Modifiers::SHIFT,Key::Enter)){self.run(false);return}
         if !focused{
             let in_popup=ctx.input(|i|i.pointer.hover_pos().is_some_and(|pos|self.completion_rect.is_some_and(|r|r.contains(pos))));
             if !in_popup{self.show_completion=false;}
@@ -227,6 +227,10 @@ impl App{
             let cut=i.events.iter().any(|e|matches!(e,egui::Event::Cut));
             if cut{i.events.retain(|e|!matches!(e,egui::Event::Cut));}cut
         }){self.cut(ctx)}
+        if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Enter)||i.consume_key(Modifiers::SHIFT,Key::Enter)){
+            let (code,sel)=completion::newline_edit(self.source(),self.selections[self.index()],self.settings.lang);
+            self.replace(code,sel);return
+        }
         if self.show_completion&&self.completion_selection!=self.selections[self.index()]{self.show_completion=false;}
         if self.show_completion{
             if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){self.show_completion=false;return}
@@ -525,5 +529,5 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.1.7",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.1.8",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }

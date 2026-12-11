@@ -21,7 +21,8 @@ fn lang_key(lang:Lang)->&'static str{lang.ext()}
 fn local(lang:Lang,name:&str,kind:&str)->Item{Item{lang:lang_key(lang).into(),scope:String::new(),name:name.into(),signature:String::new(),description:String::new(),detail:String::new(),kind:kind.into(),call:false}}
 // Keep byte offsets intact, including Japanese identifiers. A masked Unicode
 // codepoint occupies the same number of ASCII spaces as its UTF-8 bytes.
-fn mask(text:&str,lang:Lang)->(String,bool){
+fn mask(text:&str,lang:Lang)->(String,bool){mask_with_literals(text,lang,false)}
+fn mask_with_literals(text:&str,lang:Lang,preserve_literals:bool)->(String,bool){
     let mut out=text.as_bytes().to_vec();
     let mut i=0;let mut inside=false;
     while i<text.len(){
@@ -41,7 +42,7 @@ fn mask(text:&str,lang:Lang)->(String,bool){
             if quote&&ch!='\x60'&&c=='\\'{i+=1;if i<text.len(){i+=text[i..].chars().next().unwrap().len_utf8()}continue}
             i+=c.len_utf8();
         }
-        for byte in &mut out[start..i]{if *byte!=b'\n'{*byte=b' '}}
+        for byte in &mut out[start..i]{if *byte!=b'\n'{*byte=if preserve_literals&&quote{b'x'}else{b' '}}}
         inside=i==text.len()&&!closed;
     }
     (String::from_utf8(out).unwrap(),inside)
@@ -205,5 +206,60 @@ mod typing_tests{
         let (r,rows)=complete(code,Selection::at(3),Lang::Python,false);
         let (s,sel)=insert(code,r,rows.iter().find(|r|r.name=="print").unwrap(),Lang::Python).unwrap();
         assert_eq!(s,"print(42)");assert_eq!(sel.caret,6);
+    }
+}
+
+// A single reversible Enter edit, using UTF-8-safe byte offsets.
+pub fn newline_edit(code:&str,selection:Selection,lang:Lang)->(String,Selection){
+    let r=selection.range();let start=byte_at(code,r.start);let mut end=byte_at(code,r.end);
+    let pre=&code[..start];let line=pre.rsplit('\n').next().unwrap_or("");
+    let indent=&line[..line.len()-line.trim_start_matches([' ','\t']).len()];
+    let unit=if indent.contains('\t'){"\t"}else{"    "};
+    let masked=mask_with_literals(pre,lang,true).0;
+    let syntax=masked.rsplit('\n').next().unwrap_or("").trim_end();
+    let opener=syntax.chars().last().unwrap_or('\0');
+    let closer=match opener{'('=>Some(')'), '['=>Some(']'), '{'=>Some('}'),_=>None};
+    static PY_HEADER:OnceLock<Regex>=OnceLock::new();
+    static CASE_HEADER:OnceLock<Regex>=OnceLock::new();
+    let colon=opener==':'&&if lang==Lang::Python{
+        regex(&PY_HEADER,r"^[ \t]*(?:(?:async\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b|[)\]}])").is_match(syntax)
+    }else{regex(&CASE_HEADER,r"^[ \t]*(?:case\b|default\b)").is_match(syntax)};
+    let more=if closer.is_some()||colon{unit}else{""};
+    let after=&code[end..];let trimmed=after.trim_start_matches([' ','\t']);
+    let paired=closer.is_some_and(|c|line.trim_end().ends_with(opener)&&trimmed.starts_with(c));
+    let first=format!("\n{indent}{more}");
+    let caret=r.start+first.chars().count();
+    let mut inserted=first;
+    if paired{end+=after.len()-trimmed.len();inserted.push('\n');inserted.push_str(indent);}
+    let mut output=code.to_owned();output.replace_range(start..end,&inserted);
+    (output,Selection::at(caret))
+}
+#[cfg(test)]
+mod indentation_tests{
+    use super::*;
+    #[test]fn newline_preserves_indentation_and_ignores_literals(){
+        for (lang,before,after,insert,tail) in [
+            (Lang::Python,"if x: # comment","","\n    ",""),
+            (Lang::Python,"    print('日本語')","","\n    ",""),
+            (Lang::Python,"    # if x:","","\n    ",""),
+            (Lang::Python,"x = ':'","","\n",""),
+            (Lang::Python,"if x: print('a')","","\n",""),
+            (Lang::C,"    if (x) {","}","\n        ","\n    }"),
+            (Lang::Java,"    if (x) { // note","","\n        ",""),
+            (Lang::Go,"\tif x {","}","\n\t\t","\n\t}"),
+        ]{
+            let code=format!("{before}{after}");
+            let (text,sel)=newline_edit(&code,Selection::at(before.chars().count()),lang);
+            assert_eq!(text,format!("{before}{insert}{tail}"),"{code}");
+            assert_eq!(sel.caret,before.chars().count()+insert.chars().count(),"{code}");
+        }
+    }
+    #[test]fn selection_replacement_and_undo(){
+        use crate::editor::History;
+        let before="if True:余計";let sel=Selection{anchor:8,caret:10};
+        let (mut text,after)=newline_edit(before,sel,Lang::Python);
+        assert_eq!(text,"if True:\n    ");
+        let mut history=History::default();history.record(before,&text,sel,after);
+        assert_eq!(history.undo(&mut text),Some(sel));assert_eq!(text,before);
     }
 }
