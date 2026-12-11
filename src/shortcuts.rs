@@ -23,26 +23,38 @@ const SECTIONS:&[(&str,&[Entry])]=&[
     ]),
 ];
 /// Modal blocks interaction with the editor while the reference is visible.
-pub fn show(ctx:&egui::Context,p:Palette)->bool{
-    let width=(ctx.screen_rect().width()-56.).clamp(250.,560.);
-    let height=(ctx.screen_rect().height()-170.).clamp(100.,560.);
+pub fn show(ctx:&egui::Context,p:Palette,reset_scroll:bool)->bool{
+    let width=(ctx.screen_rect().width()-104.).clamp(250.,560.);
+    let height=(ctx.screen_rect().height()-260.).clamp(100.,560.);
     let response=egui::Modal::new(egui::Id::new("shortcut-reference")).show(ctx,|ui|{
+        egui::Frame::default().inner_margin(egui::Margin::same(18)).show(ui,|ui|{
         ui.set_width(width);
+        ui.spacing_mut().item_spacing.y=5.;
         ui.horizontal(|ui|{
             ui.label(RichText::new("キーボードショートカット").size(19.).strong().color(p.fg));
         });
+        ui.add_space(4.);
         ui.label(RichText::new("よく使う操作をキーボードで素早く行えます。").color(p.muted));
+        ui.add_space(8.);
         ui.separator();
-        egui::ScrollArea::vertical().id_salt("shortcut-reference-scroll").max_height(height).auto_shrink([false,true]).show(ui,|ui|{
+        ui.add_space(4.);
+        let mut scroll=egui::ScrollArea::vertical().id_salt("shortcut-reference-scroll").max_height(height).auto_shrink([false,true]);
+        if reset_scroll{scroll=scroll.vertical_scroll_offset(0.);}
+        scroll.show(ui,|ui|{
+            ui.spacing_mut().interact_size.y=24.;
+            ui.spacing_mut().item_spacing.y=4.;
             ui.label(RichText::new("＋でつないだキーは同時に押します。補完は入力中に自動で表示されます。").small().color(p.muted));
             for (group,entries) in SECTIONS{
-                ui.add_space(10.);
+                ui.add_space(12.);
                 ui.label(RichText::new(*group).strong().color(p.muted));
+                ui.add_space(3.);
                 for entry in *entries{
-                    ui.horizontal_wrapped(|ui|{
-                        ui.label(entry.action);
+                    ui.horizontal(|ui|{
+                        let keys=if cfg!(target_os="macos"){entry.mac}else{entry.windows};
+                        let key_width=ui.fonts(|f|f.layout_no_wrap(keys.to_owned(),egui::FontId::monospace(12.),p.fg).size().x)+24.;
+                        let action_width=(ui.available_width()-key_width-14.).max(80.);
+                        ui.add_sized([action_width,24.],egui::Label::new(entry.action).wrap());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                            let keys=if cfg!(target_os="macos"){entry.mac}else{entry.windows};
                             egui::Frame::default().fill(p.control).stroke(egui::Stroke::new(1.,p.border)).corner_radius(egui::CornerRadius::same(5)).inner_margin(egui::Margin::symmetric(7,3)).show(ui,|ui|{
                                 ui.label(RichText::new(keys).monospace().size(12.).color(p.fg));
                             });
@@ -54,8 +66,11 @@ pub fn show(ctx:&egui::Context,p:Palette)->bool{
             ui.add_space(8.);
             ui.label(RichText::new("OS側の設定によって一部のキーが競合する場合があります。Escでも閉じられます。").small().color(p.muted));
         });
-        ui.add_space(8.);
+        ui.add_space(10.);
+        ui.separator();
+        ui.add_space(6.);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|ui.add(appearance::button("閉じる",p)).clicked()).inner
+        }).inner
     });
     response.inner||response.should_close()
 }

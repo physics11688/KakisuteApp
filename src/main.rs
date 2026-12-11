@@ -91,7 +91,7 @@ struct App{
     restore:bool,dirty:Option<Instant>,job:Option<runner::Job>,revision:u64,output:String,diagnostics:Vec<diagnostic::Diagnostic>,show_raw:bool,run_lang:Lang,run_source:String,
     args:String,input:String,status:String,open_path:String,show_open:bool,show_completion:bool,
     suggestions:Vec<completion::Item>,completion_range:std::ops::Range<usize>,completion_selection:Selection,selected:usize,ime_active:bool,completion_rect:Option<egui::Rect>,scroll_completion:bool,
-    live:live_check::Live,show_live:bool,force_live:bool,show_shortcuts:bool,
+    live:live_check::Live,show_live:bool,force_live:bool,show_shortcuts:bool,reset_shortcut_scroll:bool,
     bench_ready:Option<PathBuf>,layout_cache:Option<(Lang,Theme,f32,String,LayoutJob)>,
 }
 impl App{
@@ -106,7 +106,7 @@ impl App{
             job:None,revision:u64::MAX,output:String::new(),diagnostics:Vec::new(),show_raw:false,run_lang:Lang::Python,run_source:String::new(),args:String::new(),input:String::new(),
             status:if has_font{"準備完了".into()}else{"Japanese font not found. Set KAKISUTE_FONT or install Noto Sans CJK.".into()},
             open_path:String::new(),show_open:false,show_completion:false,suggestions:vec![],completion_range:0..0,completion_selection:Selection::default(),selected:0,ime_active:false,completion_rect:None,scroll_completion:false,
-            live:live_check::Live::new(),show_live:false,force_live:false,show_shortcuts:false,
+            live:live_check::Live::new(),show_live:false,force_live:false,show_shortcuts:false,reset_shortcut_scroll:false,
             bench_ready:std::env::var_os("KAKISUTE_BENCH_READY").map(PathBuf::from),layout_cache:None}
     }
     fn index(&self)->usize{self.settings.lang.index()}
@@ -433,7 +433,7 @@ impl eframe::App for App{
                 ui.add(TextEdit::singleline(&mut self.args).hint_text("コマンドライン引数").desired_width(args_width).min_size(egui::vec2(120.,32.)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
                 if ui.add(appearance::quiet("ショートカット",p)).on_hover_text("使えるキー操作を確認").clicked(){
-                    self.show_shortcuts=true;self.show_completion=false;
+                    self.show_shortcuts=true;self.reset_shortcut_scroll=true;self.show_completion=false;
                     ctx.memory_mut(|mem|mem.surrender_focus(self.id()));
                 }
                 let mut theme=self.settings.theme;
@@ -653,7 +653,10 @@ impl eframe::App for App{
                 if let Some(n)=choose{self.accept(n);}
             }else{self.completion_rect=None;}
         });
-        if self.show_shortcuts&&shortcuts::show(ctx,p){self.show_shortcuts=false;self.restore=true;ctx.request_repaint();}
+        if self.show_shortcuts{
+            let reset=std::mem::take(&mut self.reset_shortcut_scroll);
+            if shortcuts::show(ctx,p,reset){self.show_shortcuts=false;self.restore=true;ctx.request_repaint();}
+        }
         if next_theme!=self.settings.theme{
             self.settings.theme=next_theme;
             next_theme.apply(ctx);
@@ -673,7 +676,7 @@ fn main()->eframe::Result{
         viewport:egui::ViewportBuilder::default().with_inner_size([1220.,800.]).with_min_inner_size([700.,500.]),
         ..Default::default()
     };
-    eframe::run_native("Kakisute — Rust v0.2.2",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
+    eframe::run_native("Kakisute — Rust v0.2.3",options,Box::new(|cc|Ok(Box::new(App::new(cc)))))
 }
 
 #[cfg(test)]

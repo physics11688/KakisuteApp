@@ -6,7 +6,7 @@
 
 ## Windows版ダウンロード
 
-[Release（Rust v0.2.2 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.2.2) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
+[Release（Rust v0.2.3 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.2.3) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
 
 ## ビルドと起動
 
@@ -113,3 +113,7 @@ Pythonの検査はGo版と同じ標準ライブラリ（ast・compile・symtable
 ### v0.2.2
 
 画面右上の「ショートカット」から、現在実装済みのキー操作を分類して確認できます。Windows/LinuxとmacOSに対応した表記に切り替え、Escまたは閉じるボタンで閉じます。表示中はエディタの独自ショートカットを停止します。
+
+### v0.2.3
+
+ショートカット一覧の外周に18ポイントの追加余白を設け、見出し・説明・操作一覧・閉じるボタンの間隔を調整しました。開き直すたびに一覧を先頭へ戻します。
