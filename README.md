@@ -4,6 +4,16 @@
 
 このブランチは、Go版（main）を残したまま検証するネイティブGUI移植版です。ブラウザ、HTML/JavaScript、ローカルHTTPサーバー、WebViewは使いません。egui/eframe（OpenGLバックエンド）で直接ウィンドウを描画します。
 
+## 画面・操作デモ
+
+実際のネイティブGUI（Linux）で撮影。
+
+![エディタ](docs/media/editor.png)
+
+**入力・補完・実行**
+
+![操作デモ](docs/media/demo.gif)
+
 ## Windows版ダウンロード
 
 [Release（Rust v0.2.3 Preview）](https://github.com/physics11688/KakisuteApp/releases/tag/rust-v0.2.3) から `KakisuteRust.exe` を取得して起動できます。Rust/Cargo/Visual Studio Build Tools は実行時には不要です。各言語の処理系は別途必要です。
