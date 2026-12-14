@@ -1,0 +1,42 @@
+name: Capture README media
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/readme-media.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go build -o kakisute-ui-test .
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y fonts-noto-cjk imagemagick
+      - run: node tools/capture-readme.cjs
+      - name: Commit actual media and README
+        run: |
+          test -s docs/media/editor.png
+          test -s docs/media/demo.gif
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text()
+          if "## 画面・操作デモ" not in s:
+              marker = "## インストール"
+              section = "## 画面・操作デモ\n\n実際のエディタ（Chromium）で撮影。\n\n![エディタ](docs/media/editor.png)\n\n**入力・補完・実行**\n\n![操作デモ](docs/media/demo.gif)\n\n"
+              assert marker in s
+              p.write_text(s.replace(marker, section + marker, 1))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/media/editor.png docs/media/demo.gif README.md
+          git diff --cached --quiet && exit 0
+          git commit -m "Add real editor screenshots and GIF to README"
+          git push origin HEAD:main
