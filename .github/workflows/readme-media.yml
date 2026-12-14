@@ -1,0 +1,38 @@
+name: Capture README media
+on:
+  push:
+    branches: [rust-rewrite]
+    paths: ['.github/workflows/readme-media.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libxext-dev libfontconfig1-dev fonts-noto-cjk xvfb xauth xdotool libgl1-mesa-dri imagemagick
+      - run: cargo build --release
+      - run: xvfb-run -a -s "-screen 0 1280x900x24" bash tools/capture-readme.sh
+      - name: Commit actual media and README
+        run: |
+          test -s docs/media/editor.png
+          test -s docs/media/demo.gif
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text()
+          if "## 画面・操作デモ" not in s:
+              marker = "## Windows版ダウンロード"
+              section = "## 画面・操作デモ\n\n実際のネイティブGUI（Linux）で撮影。\n\n![エディタ](docs/media/editor.png)\n\n**入力・補完・実行**\n\n![操作デモ](docs/media/demo.gif)\n\n"
+              assert marker in s
+              p.write_text(s.replace(marker, section + marker, 1))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/media/editor.png docs/media/demo.gif README.md
+          git diff --cached --quiet && exit 0
+          git commit -m "Add real editor screenshots and GIF to README"
+          git push origin HEAD:rust-rewrite
