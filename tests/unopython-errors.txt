@@ -1,16 +1,49 @@
 ADC requires A0..A5 (14..19)
 AP needs ASCII SSID and password (8..63 characters; no quotes/backslash)
+BLE advertising failed
+BLE central is not connected
+BLE initialization failed
+BLE is not active
+BLE name must be 1..12 ASCII characters
+BLE name must be ASCII
+BLE read failed
+BLE unavailable in this firmware profile
+BLE write failed
+BLE write requires 1..20 bytes
+BLE.active expects a boolean
 DAC requires A0 (14)
 HTTP connect failed
 HTTP header budget exceeded
 HTTP request too long
 HTTPS connect or certificate validation failed
+I2C read expects address, optional register, 1..32 bytes
+I2C register select failed
+I2C scan bus error
+I2C short read or NACK
+I2C write failed or NACK
+I2C write limit 32 bytes including register
+IRQ attach failed
+IRQ only on D2 and D3
 KeyboardInterrupt
+LED matrix unavailable
 NUL cannot be decoded into UnoPython str
 NUL not supported in str
+NeoPixel unavailable
+SPI phase must be 0 or 1
+SPI polarity must be 0 or 1
+SPI read failed
+SPI transfer failed
+SPI write failed
 Server(port) requires port 1..65535
+Servo attach failed (timer unavailable)
+Servo is detached
+Servo requires a pin number or Pin
+Servo signal pin must be D2..D13
+Servo(pin) or Servo(pin, min_us, max_us)
 TCP connect failed
 TCP listen failed
+UART unavailable
+UART write failed
 UDP auto-bind failed; bind a local port explicitly
 UDP bind failed
 UDP receive failed
@@ -24,6 +57,7 @@ attribute assignment requires current instance
 bind requires wildcard address and nonzero port
 block nesting limit
 break/continue/return outside appropriate block
+bus initialization failed
 bytes limit 512
 bytes membership expects byte 0..255 or bytes
 bytes pool full
@@ -32,16 +66,22 @@ cannot reconfigure Wi-Fi inside web handler
 class body supports methods and pass only
 class takes no arguments
 class/instance is only valid in its source run
+clock is not set; call time.sync() first
 collection comparison nesting limit
 collection item pool full (64 cells)
 collection pool full (12 live containers)
+colour needs (red, green, blue), each 0..255
 comprehension expects iterable
 compressed HTTP body unsupported
+connect Wi-Fi before time.sync()
 connect Wi-Fi or start AP first
 connect requires active STA_IF
 dictionary changed size during iteration
 dictionary key not found
 disable BLE before using Wi-Fi
+disconnect Wi-Fi before enabling BLE
+distance needs two different pins: trigger, echo
+distance sensor unavailable
 division by zero
 duplicate class declaration
 duplicate parameter
@@ -56,6 +96,8 @@ expected , or }
 expected :
 expected : after class
 expected : after except
+expected : in dictionary
+expected : in dictionary comprehension
 expected =
 expected ]
 expected attribute
@@ -77,6 +119,7 @@ expected module name
 expected number
 expected numeric operands
 expected one argument
+expected one bytes argument
 expected pin number
 expected try: and indented block
 expected up to 4 parameter names
@@ -91,6 +134,7 @@ incomparable operands
 index must be integer
 index out of range or not indexable
 integer overflow
+invalid BLE arguments
 invalid DAC value
 invalid HTTP CRLF
 invalid HTTP chunk length
@@ -101,10 +145,14 @@ invalid HTTP host
 invalid HTTP path; use URL encoding
 invalid HTTP port
 invalid HTTP status
+invalid I2C address/register
 invalid Pin mode
+invalid Servo arguments: angle 0..180 or pulse within configured range
+invalid Servo pulse range (500..2500 us, around 1500)
 invalid UDP destination or payload
 invalid Wi-Fi credentials
 invalid arguments or unsupported call
+invalid bus rate
 invalid collection method arguments
 invalid constructor arguments
 invalid except clause order
@@ -112,8 +160,11 @@ invalid exponent
 invalid finally clause
 invalid function declaration
 invalid hex escape
+invalid matrix arguments: x 0..11, y 0..7
+invalid music arguments: tone(pin, 31..20000, ms) or play(pin, notes, tempo)
 invalid numeric string
 invalid or oversized HTTP line
+invalid peripheral arguments
 invalid pop arguments
 invalid remote address
 invalid sleep duration
@@ -121,6 +172,7 @@ invalid socket state, arguments or read size (0..512)
 invalid ticks arguments
 invalid try else clause
 invalid webserver arguments
+irq(handler, trigger) needs one-argument def and trigger 1..3
 leading zero in decimal integer
 len expects a sequence or dictionary
 line too long (191 bytes max)
@@ -129,8 +181,11 @@ literal too long
 loop control outside loop
 math domain or range error
 math function expects one number
+matrix can show only letters, digits and symbols of ASCII
+matrix image needs 24 hexadecimal digits
 maximum 255 physical lines
 maximum 3 classes
+maximum 4 active servos
 maximum 6 arguments
 maximum 6 web routes
 maximum 96 nonempty lines
@@ -141,6 +196,7 @@ method requires self parameter
 min/max expects a numeric list or multiple numbers
 min/max expects numeric items
 min/max of empty list
+music note must look like C4, F#5, Bb3:2 or R
 no saved Wi-Fi settings
 nonfinite float
 not a PWM pin
@@ -152,10 +208,12 @@ object does not support item assignment
 object is not callable
 only (host, port) tuples supported
 only Pin.PULL_UP on input supported
+only bus 0 supported; use positional arguments
 only one webserver per program
 only single module import supported
 only top-level class supported
 only top-level def supported
+pin is in use by IRQ
 pin is in use by Servo
 pin must be 0..19 (A0..A5 = 14..19)
 raise expects a string message
@@ -163,9 +221,13 @@ raise requires a supported exception name
 range expects 1..3 arguments
 range expects integers
 range step cannot be zero
+read failed
+read size must be 1..512
 register a route before run()
 return outside function
 route('/path', zero_argument_function, 'GET' or 'POST') expected
+scan expects no arguments
+sensor did not answer; check the wires and wait 2 seconds between readings
 single base class required
 slice indices must be integers or None
 slice requires list, str or bytes
@@ -177,6 +239,7 @@ socket supports AF_INET, SOCK_STREAM or SOCK_DGRAM
 socket table full (4 sockets)
 socket timeout
 socket write failed
+sound unavailable
 source too large
 start_ap requires active AP_IF
 str expects a scalar value
@@ -185,6 +248,8 @@ string pool full; use :reset
 string too long
 sum expects a list
 sum expects numeric items
+time server did not answer
+transfer limit 512 bytes
 truncated HTTP body
 try requires except or finally
 unexpected HTTP EOF
@@ -195,6 +260,7 @@ unexpected text after assignment
 unexpected text after attribute assignment
 unexpected text after break
 unexpected text after continue
+unexpected text after except
 unexpected text after expression
 unexpected text after pass
 unexpected text after raise

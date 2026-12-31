@@ -32,7 +32,22 @@ UART|UART(0, 速度)|シリアル通信（D0・D1）`,"部品"),
 sleep_ms|sleep_ms(ミリ秒)|ミリ秒単位で待つ。1000で1秒
 ticks_ms|ticks_ms()|起動してからのミリ秒
 ticks_diff|ticks_diff(新しい時刻, 古い時刻)|経過したミリ秒
-ticks_add|ticks_add(時刻, ミリ秒)|時刻を進める`),
+ticks_add|ticks_add(時刻, ミリ秒)|時刻を進める
+sync|sync(時差)|インターネットで時計を合わせる。日本は sync() だけ
+localtime|localtime()|今の日時 [年, 月, 日, 時, 分, 秒, 曜日, 何日目]。曜日は月曜が0
+time|time()|1970年からの秒数`),
+ matrix:table(`show|show(文字, 速さ)|文字や数を出す。長いと流れる（英数字と記号）
+pixel|pixel(x, y, 値)|LEDを1個つける・消す。xは0〜11、yは0〜7
+image|image(絵)|「🎨 絵を描く」で作った絵を出す
+fill|fill(値)|全部つける（1）・消す（0）
+clear|clear()|全部消す`),
+ music:table(`tone|tone(ピン, 高さ, ミリ秒)|音を鳴らす。440でラ
+play|play(ピン, 音符, 速さ)|メロディーを鳴らす。"C4 D4 E4:2" はド・レ・ミ（2拍）
+stop|stop()|音を止める`),
+ neopixel:table(`NeoPixel|NeoPixel(ピン, 個数)|色が変わるLEDテープ`,"部品"),
+ sensor:table(`dht11|dht11(ピン)|温度と湿度 [温度, 湿度]（青いセンサー）
+dht22|dht22(ピン)|温度と湿度 [温度, 湿度]（白いセンサー）
+distance|distance(trig, echo)|超音波で距離を測る（cm）。何もなければ None`),
  math:table(`sqrt|sqrt(x)|平方根
 sin|sin(x)|正弦（ラジアン）
 cos|cos(x)|余弦（ラジアン）
@@ -53,7 +68,7 @@ SOCK_STREAM||TCP
 SOCK_DGRAM||UDP`),
  bluetooth:table(`BLE|BLE()|Bluetooth Low Energyを使う`,"部品")
 };
-const moduleHelp={machine:"ピン・センサー・モーター",time:"待つ・時間を測る",math:"数学",network:"Wi-Fi",webserver:"Webページを公開",requests:"Webから読み込む",socket:"TCP/UDP通信",bluetooth:"Bluetooth"};
+const moduleHelp={machine:"ピン・センサー・モーター",time:"待つ・時間を測る",math:"数学",matrix:"基板のLEDに文字や絵",music:"音・メロディー",neopixel:"カラーLEDテープ",sensor:"温度・湿度・距離",network:"Wi-Fi",webserver:"Webページを公開",requests:"Webから読み込む",socket:"TCP/UDP通信",bluetooth:"Bluetooth"};
 const constants={Pin:table(`OUT||出力。LEDなど
 IN||入力。ボタンなど
 PULL_UP||何もつながないとき1になる入力
@@ -75,6 +90,8 @@ read|read()|最後に指示した角度
 read_us|read_us()|最後に指示したパルス幅
 detach|detach()|信号を止める
 deinit|deinit()|信号を止める`),
+ NeoPixel:table(`write|write()|決めた色を光らせる
+fill|fill(赤, 緑, 青)|全部を同じ色にする。色は0〜255`),
  I2C:table(`scan|scan()|つながっている機器の番号一覧
 writeto|writeto(番号, データ)|機器へ送る
 readfrom|readfrom(番号, 数)|機器から読む
@@ -128,8 +145,8 @@ clear|clear()|空にする`),
  bytes:table(`decode|decode()|文字列に変換`)
 };
 // What a call returns, by the name after the last dot.
-const results={get:"Response",post:"Response",WLAN:"WLAN",BLE:"BLE",socket:"Socket",Server:"Server",ifconfig:"list",scan:"list",keys:"list",values:"list",encode:"bytes",decode:"str",str:"str",list:"list",dict:"dict"};
-for(const name of ["Pin","ADC","PWM","DAC","Servo","I2C","SPI","UART"])results[name]=name;
+const results={get:"Response",post:"Response",WLAN:"WLAN",BLE:"BLE",socket:"Socket",Server:"Server",ifconfig:"list",scan:"list",keys:"list",values:"list",encode:"bytes",decode:"str",str:"str",list:"list",dict:"dict",dht11:"list",dht22:"list",localtime:"list"};
+for(const name of ["Pin","ADC","PWM","DAC","Servo","I2C","SPI","UART","NeoPixel"])results[name]=name;
 
 const value=(name,description)=>({name:String(name),signature:"",description,detail:"",kind:"値",call:false});
 const digital=[value(13,"内蔵LED"),...[2,3,4,5,6,7,8,9,10,11,12].map(n=>value(n,"D"+n+({2:"（割り込み可）",3:"（PWM・割り込み可）",5:"（PWM可）",6:"（PWM可）",9:"（PWM可）",10:"（PWM可）",11:"（PWM可）"}[n]||""))),value(0,"D0（シリアル受信と共用）"),value(1,"D1（シリアル送信と共用）")];
@@ -146,6 +163,10 @@ const values={
  WLAN:[[{...value("network.STA_IF","ルーターにつなぐ")},{...value("network.AP_IF","アクセスポイントになる")}]],Server:[[value(80,"Webの標準ポート")]],
  sleep:[[value(1,"1秒"),value(0.5,"0.5秒"),value(2,"2秒")]],
  sleep_ms:[[value(500,"0.5秒"),value(1000,"1秒"),value(100,"0.1秒"),value(20,"0.02秒"),value(2000,"2秒")]],
+ tone:[digital,[value(440,"ラ"),value(262,"ド"),value(294,"レ"),value(330,"ミ"),value(349,"ファ"),value(392,"ソ"),value(494,"シ"),value(523,"高いド")],[value(500,"0.5秒"),value(1000,"1秒")]],
+ play:[digital,[value('"C4 D4 E4 F4 G4 A4 B4 C5"',"ドレミファソラシド")],[value(120,"標準の速さ"),value(60,"ゆっくり"),value(200,"速い")]],
+ NeoPixel:[digital,[value(8,"8個"),value(16,"16個"),value(30,"30個")]],dht11:[digital],dht22:[digital],distance:[digital,digital],
+ sync:[[value(9,"日本"),value(0,"世界標準時")]],
  "Pin.value":[[value(1,"つける"),value(0,"消す")]],
  "Pin.irq":[[],[pin("IRQ_FALLING"),pin("IRQ_RISING")]],
  "PWM.duty_u16":[duty],"DAC.write":[[value(0,"0V"),value(2048,"半分"),value(4095,"最大")]],
@@ -172,6 +193,12 @@ const arduino=[
  snippet("sensor","センサーの値","A0の値をくり返し表示する アナログ","sensor = ADC(«14»)\nwhile True:\n    print(sensor.read_u16())\n    sleep_ms(500)",[["machine","ADC"],MS]),
  snippet("fade","明るさを変える","LEDをだんだん明るくする 調光","led = PWM(«9»)\nfor i in range(0, 65536, 4096):\n    led.duty_u16(i)\n    sleep_ms(50)\nled.duty_u16(0)",[["machine","PWM"],MS]),
  snippet("servo","サーボを動かす","角度を変えて動かす モーター","servo = Servo(«9»)\nservo.write(0)\nsleep_ms(1000)\nservo.write(90)\nsleep_ms(1000)\nservo.detach()",[["machine","Servo"],MS]),
+ snippet("matrix","文字を流す","基板のLEDに文字を出す 表示 マトリクス","while True:\n    matrix.show(\"«HELLO»\")\n    sleep_ms(300)",[["matrix"],MS]),
+ snippet("music","メロディーを鳴らす","圧電ブザーで曲を鳴らす 音 音楽","music.play(«8», \"C4 D4 E4 F4 G4 A4 B4 C5\")",[["music"]]),
+ snippet("rainbow","カラーLEDを光らせる","NeoPixelのLEDテープ 色","strip = NeoPixel(«6», 8)\nstrip[0] = (50, 0, 0)\nstrip[1] = (0, 50, 0)\nstrip[2] = (0, 0, 50)\nstrip.write()",[["neopixel","NeoPixel"]]),
+ snippet("temperature","温度と湿度","DHT11で温度と湿度を測る センサー","while True:\n    data = sensor.dht11(«2»)\n    print(\"温度\", data[0], \"湿度\", data[1])\n    sleep_ms(2000)",[["sensor"],MS]),
+ snippet("distance","距離を測る","超音波センサーで距離を測る","while True:\n    print(sensor.distance(«7», 8), \"cm\")\n    sleep_ms(300)",[["sensor"],MS]),
+ snippet("clock","時計","インターネットで時計を合わせて表示する 時刻 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect()\ntime.sync()\nnow = time.localtime()\nprint(now[3], \"時\", now[4], \"分\")",[["network"],["time"]]),
  snippet("wifi","Wi-Fiにつなぐ","ルーターへ接続する 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect(\"«Wi-Fiの名前»\", \"パスワード\")\nprint(wifi.ifconfig()[0])",[["network"]]),
  snippet("wifisaved","登録したWi-Fiにつなぐ","書き込み・Wi-Fi で登録したルーターへ接続する 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect()\nprint(wifi.ifconfig()[0])",[["network"]]),
  snippet("web","Webページを公開","スマホから開けるページを作る 無線 サーバー","ap = network.WLAN(network.AP_IF)\nap.active(True)\nap.start_ap(\"«MyArduino»\", \"password123\")\nprint(ap.ifconfig()[0])\napp = Server(80)\ndef home():\n    return \"<h1>Hello</h1>\"\napp.route(\"/\", home)\napp.run()",[["network"],["webserver","Server"]])
@@ -183,7 +210,7 @@ const others={
 };
 // Names worth offering before they are imported.
 const autoImports={
- uno:[...modules.machine.map(x=>["machine",x.name]),...["sleep_ms","sleep","ticks_ms","ticks_diff"].map(x=>["time",x]),["webserver","Server"],...["math","network","requests","socket","bluetooth"].map(x=>[x])],
+ uno:[...modules.machine.map(x=>["machine",x.name]),...["sleep_ms","sleep","ticks_ms","ticks_diff"].map(x=>["time",x]),["webserver","Server"],["neopixel","NeoPixel"],...["matrix","music","sensor","math","network","requests","socket","bluetooth"].map(x=>[x])],
  py:[["random","randint"],["random","choice"],["time","sleep"],["math","sqrt"],...["math","random","time","os","sys","json"].map(x=>[x])]
 };
 const api={builtins,modules,moduleHelp,constants,types,results,values,snippets:{py:python,uno:[...arduino,...python],...others},autoImports};

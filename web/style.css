@@ -190,10 +190,14 @@ html[data-theme="ocean"]{
 #boardStatus{color:var(--muted);font-size:13px;white-space:nowrap}#boardStatus.connected{color:var(--accent-border)}
 [data-edition=unoos] :is(#languages,#step,#vscode,.pc-only){display:none}
 [data-edition=unoos] #args{max-width:260px}
-#setupDialog{max-width:min(480px,92vw);background:var(--panel);color:var(--fg);border:1px solid var(--divider);border-radius:14px;padding:20px 24px;font:14px/1.7 var(--sans)}
-#setupDialog::backdrop{background:#0008}
-#setupDialog h2{margin:0 0 6px;font-size:20px}#setupDialog p{margin:6px 0}
+#setupDialog,#drawDialog{max-width:min(480px,92vw);background:var(--panel);color:var(--fg);border:1px solid var(--divider);border-radius:14px;padding:20px 24px;font:14px/1.7 var(--sans)}
+#setupDialog::backdrop,#drawDialog::backdrop{background:#0008}
+#setupDialog h2,#drawDialog h2{margin:0 0 6px;font-size:20px}#setupDialog p,#drawDialog p{margin:6px 0}
 #setupDialog fieldset{border:1px solid var(--divider);border-radius:10px;margin:12px 0}
 #setupDialog label:not(.check){display:block;margin:6px 0}#setupDialog label:not(.check) input{display:block;width:100%;box-sizing:border-box}
 #setupDialog small{display:block;color:var(--muted)}#setupBoard{font-weight:600}#setupError{color:var(--error);min-height:1.4em}
 .setup-buttons{display:flex;justify-content:flex-end;gap:8px}.setup-buttons .primary{background:var(--accent);border-color:var(--accent-border);color:#fff}
+#draw{white-space:nowrap}
+#drawGrid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin:14px 0;padding:10px;border-radius:10px;background:#10151c;touch-action:none}
+#drawGrid button{aspect-ratio:1;min-width:0;padding:0;border:0;border-radius:50%;background:#343c49}
+#drawGrid button[aria-pressed=true]{background:#ff5a4d;box-shadow:0 0 8px #ff5a4d}

@@ -43,6 +43,8 @@ jobs:
       - run: node --test tests/completion.test.cjs
       - run: node --test tests/completion-python.test.cjs
       - run: node --test tests/samples.test.cjs
+      - run: node --check web/drawing.js
+      - run: node --test tests/drawing.test.cjs
       - run: node --check web/editor-tools.js
       - run: node --check web/error-help.js
       - run: node --check web/error-details.js

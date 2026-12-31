@@ -92,7 +92,7 @@ function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
  args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"Arduinoのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=next!=="uno";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("draw").hidden=next!=="uno";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{

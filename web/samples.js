@@ -10,6 +10,19 @@ while True:
     led.toggle()
     sleep_ms(500)
 `},
+{name:"文字を流す（配線なし）",code:`# 基板のLEDに文字と絵を出す（配線なし）
+import matrix
+from time import sleep_ms
+
+heart = "000 330 7f8 7f8 3f0 1e0 0c0 000"
+while True:
+    matrix.show("HELLO UNO")
+    for i in range(3):
+        matrix.image(heart)
+        sleep_ms(400)
+        matrix.clear()
+        sleep_ms(200)
+`},
 {name:"ボタンでLED",code:`# ボタンを押している間だけLEDをつける
 # 配線: D2 --- ボタン --- GND
 from machine import Pin
@@ -61,6 +74,61 @@ for angle in [0, 90, 180, 90]:
     sleep_ms(1000)
 servo.detach()
 `},
+{name:"メロディー",code:`# きらきら星を鳴らす
+# 配線: D8 --- 圧電ブザー --- GND
+import music
+
+music.play(8, "C4 C4 G4 G4 A4 A4 G4:2")
+music.play(8, "F4 F4 E4 E4 D4 D4 C4:2")
+`},
+{name:"カラーLEDテープ",code:`# 光が流れるLEDテープ（NeoPixel）
+# 配線: DIN --- D6、5V、GND。LEDが多いときは外部電源を使う
+from neopixel import NeoPixel
+from time import sleep_ms
+
+count = 8
+strip = NeoPixel(6, count)
+colors = [(60, 0, 0), (40, 30, 0), (0, 60, 0), (0, 0, 60)]
+while True:
+    for color in colors:
+        for i in range(count):
+            strip.fill(0, 0, 0)
+            strip[i] = color
+            strip.write()
+            sleep_ms(60)
+`},
+{name:"温度計（DHT11）",code:`# 温度を測って、基板のLEDに出す
+# 配線: センサーの DATA --- D2、VCC --- 5V、GND --- GND
+import matrix
+import sensor
+from time import sleep_ms
+
+while True:
+    try:
+        data = sensor.dht11(2)
+        print("温度", data[0], "湿度", data[1])
+        matrix.show(int(data[0]))
+    except OSError:
+        print("読めませんでした。配線を確認してください")
+    sleep_ms(2000)
+`},
+{name:"距離を測る",code:`# 超音波センサー（HC-SR04）で距離を測り、近いと音を鳴らす
+# 配線: Trig --- D7、Echo --- D8、VCC --- 5V、GND --- GND
+#       ブザー --- D9 と GND
+import music
+import sensor
+from time import sleep_ms
+
+while True:
+    cm = sensor.distance(7, 8)
+    if cm == None:
+        print("何もありません")
+    else:
+        print(cm, "cm")
+        if cm < 20:
+            music.tone(9, 880, 50)
+    sleep_ms(200)
+`},
 {name:"センサーの平均",code:`# 5回測った平均を出す（関数とリストの練習）
 # 配線: センサーの出力 --- A0
 from machine import ADC
@@ -90,6 +158,27 @@ print("IPアドレス", wifi.ifconfig()[0])
 page = requests.get("http://example.com/")
 print("返事の番号", page.status_code)
 page.close()
+`},
+{name:"時計（Wi-Fi）",code:`# インターネットで時計を合わせ、基板のLEDに時刻を流す
+# 先に「書き込み・Wi-Fi」でWi-Fiを登録しておく
+import matrix
+import network
+import time
+
+wifi = network.WLAN(network.STA_IF)
+wifi.active(True)
+wifi.connect()
+time.sync()
+
+def two(n):
+    if n < 10:
+        return "0" + str(n)
+    return str(n)
+
+while True:
+    now = time.localtime()
+    matrix.show(two(now[3]) + ":" + two(now[4]))
+    time.sleep(1)
 `},
 {name:"スマホでLED（Wi-Fi）",code:`# スマホのブラウザからLEDを操作する
 # 1. 下のパスワードを変えて実行する
