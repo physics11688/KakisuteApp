@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/physics11688/KakisuteApp/remote"
 	"go.bug.st/serial"
 )
 
@@ -167,6 +171,7 @@ type boardSetup struct {
 	Port     string `json:"port"`
 	WifiName string `json:"wifiName"`
 	WifiPass string `json:"wifiPass"`
+	LinkPass string `json:"linkPass"` // for using the board over Wi-Fi
 }
 
 func (s boardSetup) check() error {
@@ -186,8 +191,16 @@ func (s boardSetup) check() error {
 	if n := len(s.WifiPass); n != 0 && (n < 8 || n > 63) {
 		return errors.New("Wi-Fiのパスワードは8〜63文字です")
 	}
-	if !s.Write && !s.Format && s.WifiName == "" {
-		return errors.New("登録するWi-Fiの名前を入力してください")
+	if s.LinkPass != "" {
+		if err := remote.CheckPassphrase(s.LinkPass); err != nil {
+			return err
+		}
+	}
+	if remote.Address(s.Port) {
+		return errors.New("書き込みと登録には、USBケーブルでの接続が必要です")
+	}
+	if !s.Write && !s.Format && s.WifiName == "" && s.LinkPass == "" {
+		return errors.New("登録するWi-Fiの名前か、無線の合言葉を入力してください")
 	}
 	return nil
 }
@@ -295,7 +308,62 @@ func (j *job) prepareBoard(ctx context.Context, name string, s boardSetup) error
 		}
 		j.log("Wi-Fi「" + s.WifiName + "」を登録しました。プログラムでは wifi.connect() と書くだけでつながります。")
 	}
+	if s.LinkPass != "" {
+		if err := j.registerKey(ctx, b, s.LinkPass); err != nil {
+			return err
+		}
+	}
 	j.log("準備ができました。「実行」を押すとプログラムが動きます。")
+	return nil
+}
+
+var linkState = regexp.MustCompile(`\[REMOTE ([^\]]*)\]`)
+
+// Give the board a key for the wireless link, then wait for its address.
+func (j *job) registerKey(ctx context.Context, b *board, passphrase string) error {
+	if !b.keys {
+		return errors.New("このボードのUnoOSは無線での操作に対応していません。「書き込む」を選んで新しくしてください")
+	}
+	salt := make([]byte, remote.SaltSize)
+	if _, err := rand.Read(salt); err != nil {
+		return err
+	}
+	key := remote.Key(passphrase, salt)
+	status, err := b.transfer(ctx, []string{hex.EncodeToString(salt), hex.EncodeToString(key)}, ":key", j)
+	if err != nil {
+		return err
+	}
+	if status != "SAVED" {
+		return errors.New("無線の合言葉をボードに登録できませんでした")
+	}
+	if err = remote.Remember("", salt, key); err != nil {
+		return fmt.Errorf("無線の鍵をこのパソコンに保存できません: %w", err)
+	}
+	j.log("無線の合言葉を登録しました。ボードがWi-Fiにつながるのを待っています…")
+	for try := 0; try < 30; try++ {
+		if err = b.write(":remote\n"); err != nil {
+			return err
+		}
+		text, err := b.expect(ctx, 15*time.Second, "\n>>> ")
+		if err != nil {
+			return err
+		}
+		m := linkState.FindStringSubmatch(text)
+		if m == nil || m[1] == "NONE" {
+			return errors.New("このボードの書き込み版では、無線での操作は使えません")
+		}
+		if remote.Address(m[1]) {
+			if err = remote.Remember(m[1], salt, key); err != nil {
+				return err
+			}
+			j.log("📶 これからは、同じWi-Fiから無線でも使えます。ボードの電源は、USBの充電器などから取れます。")
+			j.log("　エディタ: そのまま「実行」を押します")
+			j.log("　ターミナル: unossh " + m[1])
+			return nil
+		}
+		flashPause(time.Second)
+	}
+	j.log("注意: 合言葉は登録しましたが、ボードがWi-Fiにつながりません。Wi-Fiの名前とパスワードを確認してください。")
 	return nil
 }
 

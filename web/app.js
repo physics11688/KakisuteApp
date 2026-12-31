@@ -60,7 +60,7 @@ async function watchBoards(){
   const found=await api("boards");if(look!==boardLook)return;
   const list=$("ports"),names=found.join("\n");
   if(list.dataset.names!==names){list.dataset.names=names;list.replaceChildren(...found.map(name=>{const o=document.createElement("option");o.value=name;return o}))}
-  const text=!found.length?"○ ボードをUSBでつないでください":found.length===1?"● 接続中":"● "+found.length+"台を接続中";
+  const text=!found.length?"○ ボードをUSBでつないでください":found.length===1?(/^[\d.]+$/.test(found[0])?"📶 無線: "+found[0]:"● 接続中"):"● "+found.length+"台を接続中";
   if(status.textContent!==text)status.textContent=text;
   status.classList.toggle("connected",found.length>0);status.title=found.join(", ");
  }catch{if(look!==boardLook)return}
@@ -69,24 +69,24 @@ async function watchBoards(){
 function openSetup(){
  if(busy){message("実行中です。先に停止してください");return}
  const port=$("args").value||$("boardStatus").title;
- $("setupBoard").textContent=$("boardStatus").classList.contains("connected")?"書き込む先: "+port:"⚠ ボードが見つかりません。USBケーブルでつないでください。";
+ $("setupBoard").textContent=$("boardStatus").classList.contains("connected")&&!/^[\d.]+$/.test(port)?"書き込む先: "+port:"⚠ ボードが見つかりません。USBケーブルでつないでください。";
  $("setupError").textContent="";$("setupFormat").checked=false;$("setupDialog").showModal();
 }
 async function setup(write){
- const body={write,format:$("setupFormat").checked,port:$("args").value.trim(),wifiName:$("wifiName").value,wifiPass:$("wifiPass").value};
+ const body={write,format:$("setupFormat").checked,port:$("args").value.trim(),wifiName:$("wifiName").value,wifiPass:$("wifiPass").value,linkPass:$("linkPass").value};
  if(busy)return;
  if(body.format&&!confirm("ボードに保存したファイルがすべて消えます。初期化しますか？"))return;
  ran={lang:"uno",code:""};runEpoch++;runRequest=true;setBusy(true);$("stop").disabled=true;
  try{
   await api("setup",{setup:body});
-  $("wifiPass").value="";$("setupDialog").close();muted=false;lastOutput="";out.textContent="";renderRunHelp();runRequest=false;await poll();
+  $("wifiPass").value=$("linkPass").value="";$("setupDialog").close();muted=false;lastOutput="";out.textContent="";renderRunHelp();runRequest=false;await poll();
  }catch(e){runRequest=false;setBusy(false);$("setupError").textContent=e.message}
 }
 if(unoosEdition){
  $("flash").hidden=false;$("flash").onclick=openSetup;$("file").accept=".py,.txt";
  $("setupClose").onclick=()=>$("setupDialog").close();$("setupWrite").onclick=()=>setup(true);$("setupWifi").onclick=()=>setup(false);
  $("setupForm").onsubmit=e=>e.preventDefault();
- $("wifiShow").onchange=()=>{$("wifiPass").type=$("wifiShow").checked?"text":"password"};
+ $("wifiShow").onchange=()=>{$("wifiPass").type=$("linkPass").type=$("wifiShow").checked?"text":"password"};
 }
 function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");

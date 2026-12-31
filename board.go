@@ -13,10 +13,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/physics11688/KakisuteApp/remote"
 	"go.bug.st/serial"
 )
 
-// Run code on an Arduino UNO R4 WiFi over USB. Works with UnoPython alone and
+// Run code on an Arduino UNO R4 WiFi over USB or, with UnoOS, over Wi-Fi. Works with UnoPython alone and
 // with the combined UnoOS firmware; both take programs through :paste.
 
 const boardTemplate = "from machine import Pin\nfrom time import sleep_ms\n\nled = Pin(13, Pin.OUT)\nfor i in range(3):\n    led.on()\n    sleep_ms(300)\n    led.off()\n    sleep_ms(300)\nprint(\"完了\")\n"
@@ -28,6 +29,9 @@ type boardPort interface {
 
 // Replaced in tests.
 var openBoardPort = func(name string) (boardPort, error) {
+	if remote.Address(name) {
+		return remote.Open(name)
+	}
 	return serial.Open(name, &serial.Mode{BaudRate: 115200})
 }
 
@@ -45,6 +49,9 @@ func chooseBoard(name string, found []string) (string, error) {
 }
 
 func openError(name string, err error) error {
+	if remote.Address(name) {
+		return err
+	}
 	var p *serial.PortError
 	if errors.As(err, &p) {
 		switch p.Code() {
@@ -120,9 +127,21 @@ type board struct {
 	chunks chan []byte
 	quit   chan struct{}
 	unoos  bool
+	keys   bool // takes a key for the wireless link
 }
 
-var errBoardLost = errors.New("ボードとの接続が切れました。USBケーブルを確認してください")
+// The boards to choose from: those on USB, else the one last used over Wi-Fi.
+func reachableBoards() ([]string, error) {
+	found, err := findBoards()
+	if err == nil && len(found) == 0 {
+		if s := remote.Load(); remote.Address(s.Address) && len(s.Keys) > 0 {
+			found = []string{s.Address}
+		}
+	}
+	return found, err
+}
+
+var errBoardLost = errors.New("ボードとの接続が切れました。USBケーブルか無線の接続を確認してください")
 var errBoardTimeout = errors.New("ボードから応答がありません")
 
 func newBoard(port boardPort) (*board, error) {
@@ -268,6 +287,7 @@ func (b *board) connect(ctx context.Context) error {
 		return err
 	}
 	b.unoos = strings.Contains(text, "UnoOS Python 1 |")
+	b.keys = strings.Contains(text, ":key")
 	if !b.unoos {
 		var major, minor int
 		if m := boardVersion.FindStringSubmatch(text); m != nil {
@@ -414,7 +434,7 @@ func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
 	}
 	var found []string
 	if o.port == "" {
-		if found, err = findBoards(); err != nil {
+		if found, err = reachableBoards(); err != nil {
 			return err
 		}
 	}

@@ -24,7 +24,8 @@ type fakeBoard struct {
 	program, partial string
 	closed           bool
 	formatted        bool
-	wifi             string
+	wifi, key        string
+	link             []string // answers to :remote
 }
 
 func (f *fakeBoard) SetReadTimeout(time.Duration) error { return nil }
@@ -89,13 +90,15 @@ func (f *fakeBoard) Write(p []byte) (int, error) {
 			} else {
 				f.say("error: Python runtime not installed\r\nroot@uno:/# ")
 			}
-		case f.paste && (word == ":end" || word == ":save" || word == ":store" || word == ":wifi"):
+		case f.paste && (word == ":end" || word == ":save" || word == ":store" || word == ":wifi" || word == ":key"):
 			f.paste = false
 			source := f.program
 			f.program = token
-			status := map[string]string{":end": "OK", ":save": "SAVED", ":store": "STORED", ":wifi": "SAVED"}[word]
+			status := map[string]string{":end": "OK", ":save": "SAVED", ":store": "STORED", ":wifi": "SAVED", ":key": "SAVED"}[word]
 			if word == ":wifi" {
 				f.wifi = source
+			} else if word == ":key" {
+				f.key = source
 			}
 			if word == ":end" && strings.Contains(source, "loop") {
 				f.looping = true
@@ -116,11 +119,14 @@ func (f *fakeBoard) Write(p []byte) (int, error) {
 			f.paste, f.program = true, ""
 			f.say("Paste\r\n... ")
 		case line == ":help" && f.unoos:
-			f.say(":help\r\nUnoOS Python 1 | :paste :end :save :quit\r\n>>> ")
+			f.say(":help\r\nUnoOS Python 1 | :paste :end :save" + map[bool]string{true: " :key :remote"}[f.link != nil] + " :quit\r\n>>> ")
 		case line == ":help":
 			f.say("UnoPython 0.12 | :paste\r\n>>> ")
 		case line == ":save":
 			f.say("Saved main.py (plaintext in EEPROM)\r\n>>> ")
+		case line == ":remote" && len(f.link) > 0:
+			f.say(":remote\r\n[REMOTE " + f.link[0] + "]\r\n>>> ")
+			f.link = f.link[1:]
 		case line == ":quit":
 			f.python = false
 			f.say("[Python] 終了しました。\r\nroot@uno:/# ")

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/physics11688/KakisuteApp/remote"
 	"os"
 	"strconv"
 	"strings"
@@ -227,6 +228,44 @@ func TestBoardSetup(t *testing.T) {
 	}
 }
 
+func TestSetupLink(t *testing.T) {
+	old, pause := openBoardPort, flashPause
+	defer func() { openBoardPort, flashPause = old, pause }()
+	flashPause = func(time.Duration) {}
+	home := t.TempDir()
+	for _, name := range []string{"XDG_CONFIG_HOME", "HOME", "AppData"} {
+		t.Setenv(name, home)
+	}
+	run := func(f *fakeBoard) (string, error) {
+		openBoardPort = func(string) (boardPort, error) { return f, nil }
+		j := &job{}
+		err := j.setupBoard(context.Background(), boardSetup{Port: "COM9", LinkPass: "long enough"}, nil)
+		out, _ := j.snapshot()
+		return out, err
+	}
+	f := &fakeBoard{unoos: true, link: []string{"WAIT", "WAIT", "192.168.1.50"}}
+	out, err := run(f)
+	if err != nil || !strings.Contains(out, "unossh 192.168.1.50") || strings.Contains(out, "long enough") {
+		t.Fatal(err, out)
+	}
+	s := remote.Load()
+	lines := strings.Split(f.key, "\n")
+	if s.Address != "192.168.1.50" || len(lines) != 3 || len(lines[0]) != 32 || len(lines[1]) != 64 || s.Keys[lines[0]] != lines[1] || strings.Contains(out, lines[1]) {
+		t.Fatalf("%q %v", f.key, s)
+	}
+	if _, err = run(&fakeBoard{unoos: true}); err == nil || !strings.Contains(err.Error(), "対応していません") {
+		t.Fatal(err)
+	}
+	if _, err = run(&fakeBoard{unoos: true, link: []string{"NONE"}}); err == nil {
+		t.Fatal("accepted a board without the link")
+	}
+	for _, s := range []boardSetup{{LinkPass: "short"}, {LinkPass: "long enough", Port: "192.168.1.50"}} {
+		if s.check() == nil {
+			t.Fatal("accepted", s)
+		}
+	}
+}
+
 func TestSetupPort(t *testing.T) {
 	name := os.Getenv("KAKISUTE_TEST_PORT")
 	if name == "" {
@@ -242,6 +281,42 @@ func TestSetupPort(t *testing.T) {
 	j := &job{cancel: func() {}, errorLog: &job{}, board: boardRun{port: name}}
 	j.run(context.Background(), "uno", "import network\nw = network.WLAN(network.STA_IF)\nw.active(True)\nw.connect()\nprint('ok')\n", nil, false)
 	if out, _ := j.snapshot(); !strings.Contains(out, "\nok\n") {
+		t.Fatal(out)
+	}
+}
+
+// Register over the port, then run programs over the wireless link.
+func TestLinkPort(t *testing.T) {
+	name := os.Getenv("KAKISUTE_TEST_LINK")
+	if name == "" {
+		t.Skip("no board")
+	}
+	j := &job{}
+	err := j.setupBoard(context.Background(), boardSetup{Port: name, Format: true, WifiName: "home", WifiPass: "password", LinkPass: "long enough"}, nil)
+	if out, _ := j.snapshot(); err != nil || !strings.Contains(out, "unossh 127.0.0.1") {
+		t.Fatal(err, out)
+	}
+	run := func(code string, save bool, stop bool) string {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		j := &job{cancel: cancel, errorLog: &job{}, board: boardRun{port: "127.0.0.1", save: save}}
+		if stop {
+			time.AfterFunc(2*time.Second, cancel)
+		}
+		start := time.Now()
+		j.run(ctx, "uno", code, nil, false)
+		out, _ := j.snapshot()
+		t.Log(time.Since(start).Round(time.Millisecond), out)
+		return out
+	}
+	if out := run(strings.Repeat("print('あ', 1.5)\n", 90), false, false); strings.Count(out, "あ 1.500000\n") != 90 {
+		t.Fatal(out)
+	}
+	run("while True:\n    print('x')\n", false, true)
+	if out := run("print(nope)\n", false, false); !strings.Contains(out, "unknown name") {
+		t.Fatal(out)
+	}
+	if out := run("print('kept')\n", true, false); !strings.Contains(out, "保存しました") {
 		t.Fatal(out)
 	}
 }

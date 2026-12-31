@@ -88,7 +88,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   respond(w,map[string]any{"settings":s,"templates":templates,"firmware":strings.TrimSpace(firmwareVersion),"python":hasPython()});return
  }
  if r.Method=="GET"&&r.URL.Path=="/api/boards"{
-  found,e:=findBoards();if e!=nil{fail(w,e);return};respond(w,found);return
+  found,e:=reachableBoards();if e!=nil{fail(w,e);return};respond(w,found);return
  }
  if r.Method=="GET"&&r.URL.Path=="/api/licenses"{respond(w,licenses);return}
  if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
