@@ -14,19 +14,19 @@ import (
 // A board that answers like the real firmware. Programs are named by content:
 // "loop" runs until Ctrl+C, "bad" fails, anything else prints itself.
 type fakeBoard struct {
-	mu               sync.Mutex
-	out              []byte
-	log              []string
-	unoos, python    bool
-	paste, looping   bool
-	editor, unplug   bool
-	noPython         bool
-	micropython      bool
-	program, partial string
-	closed           bool
-	formatted        bool
-	wifi, key        string
-	link             []string // answers to :remote
+	mu                  sync.Mutex
+	out                 []byte
+	log                 []string
+	unoos, long, python bool
+	paste, looping      bool
+	editor, unplug      bool
+	noPython            bool
+	micropython         bool
+	program, partial    string
+	closed              bool
+	formatted           bool
+	wifi, key           string
+	link                []string // answers to :remote
 }
 
 func (f *fakeBoard) SetReadTimeout(time.Duration) error { return nil }
@@ -123,7 +123,7 @@ func (f *fakeBoard) Write(p []byte) (int, error) {
 			if f.micropython {
 				f.say(":help\r\n[BOARD Raspberry Pi Pico with RP2040]")
 			}
-			f.say(":help\r\nUnoOS Python 1 | :paste :end :save" + map[bool]string{true: " :key :remote"}[f.link != nil] + " :quit\r\n>>> ")
+			f.say(":help\r\nUnoOS Python 1 | :paste :end :save" + map[bool]string{true: " :key :remote"}[f.link != nil] + " :quit\r\n" + map[bool]string{true: "[LONG 16383 500]\r\n"}[f.long] + ">>> ")
 		case line == ":help":
 			f.say("UnoPython 0.12 | :paste\r\n>>> ")
 		case line == ":save":
@@ -276,12 +276,31 @@ func TestBoardLimits(t *testing.T) {
 		return d[0].Line
 	}
 	for code, want := range map[string]int{
-		"print(1)\r\n": 0, boardTemplate: 0, strings.Repeat("x=1\n", 96) + "\n# c\n": 0, strings.Repeat("x=1\n", 97): 97,
-		"x=1\n" + strings.Repeat("a", 192): 2, "if x:\n\ty=1": 2, "x\n:end": 2, strings.Repeat("#"+strings.Repeat("c", 98)+"\n", 21): 21,
+		"print(1)\r\n": 0, boardTemplate: 0, strings.Repeat("x=1\n", 500) + "\n# c\n": 0, strings.Repeat("x=1\n", 501): 501,
+		"x=1\n" + strings.Repeat("a", 192): 2, "if x:\n\ty=1": 2, "x\n:end": 2, strings.Repeat("#"+strings.Repeat("c", 98)+"\n", 164): 164,
+		strings.Repeat("\n", 300) + "x=1": 0, strings.Repeat("#"+strings.Repeat("c", 98)+"\n", 163) + strings.Repeat("c", 82): 0,
 		"x=1\x00": 1,
 	} {
 		if got := line(code); got != want {
 			t.Errorf("%.20q: line %d, want %d", code, got, want)
+		}
+	}
+}
+func TestBoardLongPrograms(t *testing.T) {
+	program := strings.Repeat("x=1\n", 300)
+	j, _, done := runOn(t, &fakeBoard{unoos: true, long: true}, program, boardRun{})
+	wait(t, done)
+	if s, _ := j.snapshot(); !strings.Contains(s, "✓") {
+		t.Fatalf("%q", s)
+	}
+	// Older firmware: say what to do before anything is sent.
+	for _, code := range []string{program, "#" + strings.Repeat("\n", 2100) + "x=1"} {
+		f := &fakeBoard{unoos: true}
+		j, _, done = runOn(t, f, code, boardRun{})
+		wait(t, done)
+		s, _ := j.snapshot()
+		if !strings.Contains(s, "新しいUnoOS") || strings.Contains(strings.Join(f.log, "\n"), ":paste") {
+			t.Fatalf("%q %q", s, f.log)
 		}
 	}
 }
@@ -320,7 +339,24 @@ func TestBoardFirmware(t *testing.T) {
 			t.Fatalf("%q", s)
 		}
 	}
-	j, _, done := run("print(1)\n", true)
+	// 300 lines run and are saved; an error names its line.
+	long := "t=0\n" + strings.Repeat("t+=1  # 足す\n", 298)
+	j, _, done := run(long+"print(t)\n", false)
+	wait(t, done)
+	if s, _ := j.snapshot(); !strings.Contains(s, "\n298\n✓") {
+		t.Fatalf("%q", s)
+	}
+	j, _, done = run(long+"\nprint(y)\n", false)
+	wait(t, done)
+	if s, _ := j.errorSnapshot(); s != "main.py:301: error: unknown name\n" {
+		t.Fatalf("%q", s)
+	}
+	j, _, done = run(long+"print(t)\n", true)
+	wait(t, done)
+	if s, _ := j.snapshot(); !strings.Contains(s, "保存しました") {
+		t.Fatalf("%q", s)
+	}
+	j, _, done = run("print(1)\n", true)
 	wait(t, done)
 	if s, _ := j.snapshot(); !strings.Contains(s, "保存しました") {
 		t.Fatalf("%q", s)

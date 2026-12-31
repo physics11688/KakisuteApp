@@ -62,7 +62,7 @@ const board=[
  [/^cannot assign to constant$|^object does not support item assignment$/,"変えられないものに値を入れようとしています。",["True や None、文字列の一部には代入できない","別の変数を作って使う"]],
  [/class|^__init__|^method requires self|^single base/,"クラスの書き方が正しくないか、Arduinoで使える範囲を超えています。",["メソッドの最初の引数は self にする","クラスの中に書けるのは def と pass だけ","クラスは3個まで"],"class Lamp:\n    def __init__(self, pin):\n        self.led = Pin(pin, Pin.OUT)\n    def on(self):\n        self.led.on()"],
  [/except|finally|^raise |^invalid try/,"try / except の書き方が正しくありません。",["try: の後に except: か finally: を書く","raise はエラー名と説明の文字列で書く"],"try:\n    x = int(text)\nexcept ValueError:\n    print(\"数字ではありません\")"],
- [/^maximum 96 nonempty lines$|^maximum 255 physical lines$|^source too large$|^line too long|^literal too long$|^Paste rejected/,"プログラムがArduinoに入る大きさを超えています。",["中身のある行は96行、全体は2047バイト、1行は191バイトまで（日本語は1文字3バイト）","同じ処理のくり返しは関数か for にまとめる","長い日本語の文字列を短くする"]],
+ [/^maximum (?:96|500) nonempty lines$|^maximum 255 physical lines$|^source too large$|^line too long|^literal too long$|^Paste rejected/,"プログラムがArduinoに入る大きさを超えています。",["中身のある行は500行、全体は16,383バイト、1行は191バイトまで（日本語は1文字3バイト）","同じ処理のくり返しは関数か for にまとめる","長い日本語の文字列を短くする"]],
  [/^not enough memory for this nesting$|nesting limit$|call depth limit$/,"関数やくり返しの入れ子が深く、メモリが足りません。",["関数から関数を呼ぶ段数を減らす","長い式を、変数を使って2行に分ける","関数が自分自身を呼んでいないか確認する"]],
  [/^variable table full$|pool full|^function table full$|^string too long$|^bytes limit|^slice too large$/,"変数・文字列・リストなどを入れる場所がいっぱいです。",["使っていない変数やリストを減らす","リストに追加し続けていないか確認する","もう一度「実行」する。直らなければリセットボタンを押す"]],
  [/^pin must be 0/,"ないピン番号を指定しています。",["D0〜D13は 0〜13、A0〜A5は 14〜19 と書く"],"led = Pin(13, Pin.OUT)"],

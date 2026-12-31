@@ -314,7 +314,7 @@ func TestBoardChoice(t *testing.T) {
 	if name, err := modelOf("esp32-s3").choose("", []foundPort{{"/dev/cu.usbmodem1", portKindByName("/dev/cu.usbmodem1")}}); err != nil || name == "" {
 		t.Error(err)
 	}
-	long := strings.Repeat("x = 1\n", 200)
+	long := strings.Repeat("x = 1\n", 600)
 	if len(modelOf("pico").diagnostics(long)) != 0 || len(modelOf("uno").diagnostics(long)) == 0 {
 		t.Error("limits")
 	}

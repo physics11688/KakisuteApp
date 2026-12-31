@@ -53,7 +53,30 @@ func openError(name string, err error) error {
 	return fmt.Errorf("%s を開けません: %w", name, err)
 }
 
-// The same limits as UnoPython 0.12, reported before anything is sent.
+// The limits of UnoOS on the UNO, reported before anything is sent. Longer
+// programs than the first pair run from the board's Flash; older versions and
+// UnoPython on its own take only the short ones.
+const (
+	shortBytes, shortLines = 2047, 96
+	longBytes, longLines   = 16383, 500
+)
+
+func holdsCode(line string) bool {
+	text := strings.Trim(line, " \t")
+	return text != "" && text[0] != '#'
+}
+
+func fitsShort(lines []string) bool {
+	active, size := 0, 0
+	for _, line := range lines {
+		size += len(line) + 1
+		if holdsCode(line) {
+			active++
+		}
+	}
+	return active <= shortLines && size <= shortBytes
+}
+
 func boardDiagnostics(code string) []diagnostic {
 	d := []diagnostic{}
 	add := func(line int, message string) {
@@ -69,11 +92,10 @@ func boardDiagnostics(code string) []diagnostic {
 	active, size := 0, 0
 	for i, line := range lines {
 		size += len(line) + 1
-		text := strings.Trim(line, " \t")
-		if text != "" && text[0] != '#' {
+		if holdsCode(line) {
 			active++
-			if active == 97 {
-				add(i+1, "Arduinoで実行できるのは96行までです（空行とコメントを除く）")
+			if active == longLines+1 {
+				add(i+1, "Arduinoで実行できるのは500行までです（空行とコメントを除く）")
 			}
 		}
 		if len(line) > 191 {
@@ -85,12 +107,9 @@ func boardDiagnostics(code string) []diagnostic {
 		if strings.HasPrefix(line, ":") {
 			add(i+1, "行の先頭に : は書けません")
 		}
-		if size > 2047 && size-len(line)-1 <= 2047 {
-			add(i+1, "プログラムが大きすぎます（全体で2047バイトまで。日本語は1文字3バイト）")
+		if size > longBytes && size-len(line)-1 <= longBytes {
+			add(i+1, "プログラムが大きすぎます（全体で16,383バイトまで。日本語は1文字3バイト）")
 		}
-	}
-	if len(lines) > 255 {
-		add(256, "全体で255行までです")
 	}
 	return d
 }
@@ -116,6 +135,7 @@ type board struct {
 	unoos  bool
 	kind   string // what MicroPython calls the board, empty for an Arduino
 	keys   bool   // takes a key for the wireless link
+	long   bool   // an Arduino that takes long programs
 }
 
 // The boards to choose from: those on USB, else the one last used over Wi-Fi.
@@ -279,6 +299,7 @@ func (b *board) connect(ctx context.Context) error {
 		b.kind, _, _ = strings.Cut(name, "]")
 	}
 	b.keys = strings.Contains(text, ":key")
+	b.long = strings.Contains(text, "[LONG ")
 	if !b.unoos {
 		var major, minor int
 		if m := boardVersion.FindStringSubmatch(text); m != nil {
@@ -334,12 +355,16 @@ func (b *board) transfer(ctx context.Context, lines []string, command string, ou
 		if at := strings.Index(pending, marker); at >= 0 {
 			io.WriteString(out, pending[:at])
 			pending = pending[at:]
-			if !strings.HasSuffix(pending, "\n>>> ") {
-				text, err := b.expect(ctx, 5*time.Second, "\n>>> ")
-				if err != nil {
+			// The prompt may arrive in parts.
+			for end := time.Now().Add(5 * time.Second); !strings.HasSuffix(pending, "\n>>> "); {
+				left := time.Until(end)
+				if left <= 0 {
+					return "", errBoardTimeout
+				}
+				if p, err = b.read(ctx, left); err != nil {
 					return "", err
 				}
-				pending += text
+				pending += strings.ReplaceAll(string(p), "\r", "")
 			}
 			status, _, _ := strings.Cut(pending[len(marker):], "]")
 			return status, nil
@@ -461,6 +486,10 @@ func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
 			return fmt.Errorf("つながっているのは %s です。上の「ボード」を選び直してください", b.kind)
 		}
 		return errors.New("つながっているのは Arduino UNO です。上の「ボード」を選び直してください")
+	}
+	if b.kind == "" && !b.long && !fitsShort(lines) {
+		b.leave(false)
+		return errors.New("このArduinoに入っている版で動くのは、中身のある行が96行、全体で2047バイトまでです。「書き込み・Wi-Fi」から新しいUnoOSを書き込むと、500行まで動かせます")
 	}
 	decoder := &outputDecoder{dst: j}
 	out := &tailWriter{dst: decoder}

@@ -183,11 +183,11 @@ math domain or range error
 math function expects one number
 matrix can show only letters, digits and symbols of ASCII
 matrix image needs 24 hexadecimal digits
-maximum 255 physical lines
 maximum 3 classes
 maximum 4 active servos
 maximum 6 arguments
 maximum 6 web routes
+maximum 500 nonempty lines
 maximum 96 nonempty lines
 membership requires list, dictionary, string or bytes
 method accepts at most 3 explicit arguments
