@@ -1,3 +1,5 @@
+//go:build !unoos
+
 package main
 
 import (

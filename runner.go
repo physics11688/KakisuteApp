@@ -215,6 +215,10 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
  }
  j.finish(ctx,err)
 }
+func(j *job) setup(ctx context.Context,s boardSetup,image []byte){
+ defer func(){j.cancel();j.mu.Lock();j.done=true;j.mu.Unlock()}()
+ j.finish(context.WithoutCancel(ctx),j.setupBoard(ctx,s,image))
+}
 func(j *job) finish(ctx context.Context,err error){
  if ctx.Err()!=nil{j.log("■ 停止しました")}else if err!=nil{
   j.mu.Lock();j.failure=err.Error();j.mu.Unlock()

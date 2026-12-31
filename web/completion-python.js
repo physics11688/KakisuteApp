@@ -87,7 +87,7 @@ transfer|transfer(データ)|送りながら読む`),
 any|any()|届いているバイト数
 read|read(数)|届いたデータを読む`),
  WLAN:table(`active|active(状態)|有効・無効を切り替える
-connect|connect(名前, パスワード)|Wi-Fiにつなぐ
+connect|connect(名前, パスワード)|Wi-Fiにつなぐ。connect() だけなら、ボードに登録したWi-Fiを使う
 isconnected|isconnected()|つながっているか
 ifconfig|ifconfig()|IPアドレスなど。[0]がIPアドレス
 start_ap|start_ap(名前, パスワード)|アクセスポイントを始める
@@ -173,6 +173,7 @@ const arduino=[
  snippet("fade","明るさを変える","LEDをだんだん明るくする 調光","led = PWM(«9»)\nfor i in range(0, 65536, 4096):\n    led.duty_u16(i)\n    sleep_ms(50)\nled.duty_u16(0)",[["machine","PWM"],MS]),
  snippet("servo","サーボを動かす","角度を変えて動かす モーター","servo = Servo(«9»)\nservo.write(0)\nsleep_ms(1000)\nservo.write(90)\nsleep_ms(1000)\nservo.detach()",[["machine","Servo"],MS]),
  snippet("wifi","Wi-Fiにつなぐ","ルーターへ接続する 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect(\"«Wi-Fiの名前»\", \"パスワード\")\nprint(wifi.ifconfig()[0])",[["network"]]),
+ snippet("wifisaved","登録したWi-Fiにつなぐ","書き込み・Wi-Fi で登録したルーターへ接続する 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect()\nprint(wifi.ifconfig()[0])",[["network"]]),
  snippet("web","Webページを公開","スマホから開けるページを作る 無線 サーバー","ap = network.WLAN(network.AP_IF)\nap.active(True)\nap.start_ap(\"«MyArduino»\", \"password123\")\nprint(ap.ifconfig()[0])\napp = Server(80)\ndef home():\n    return \"<h1>Hello</h1>\"\napp.route(\"/\", home)\napp.run()",[["network"],["webserver","Server"]])
 ];
 const others={

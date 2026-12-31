@@ -3,9 +3,6 @@ package main
 import (
  "context"
  "errors"
- "go/format"
- "go/parser"
- "go/token"
  "os"
  "os/exec"
  "path/filepath"
@@ -21,23 +18,6 @@ func goCompilerEnv(dir string) []string {
  // Scratch files are independent of the host's module and workspace settings.
  // Do not download modules, toolchains, or invoke cgo during live checking.
  return append(os.Environ(),"GOENV=off","GOPATH="+filepath.Join(dir,"gopath"),"GO111MODULE=off","GOWORK=off","GOTOOLCHAIN=local","GOPROXY=off","GOSUMDB=off","GOFLAGS=","CGO_ENABLED=0","GOOS="+runtime.GOOS,"GOARCH="+runtime.GOARCH)
-}
-func checkGoImports(code string) error {
- // Reject relative imports, which could unintentionally read arbitrary sources.
- f,e:=parser.ParseFile(token.NewFileSet(),"scratch.go",code,parser.ImportsOnly)
- if e!=nil{return nil} // The real compiler will report syntax errors.
- if f.Name.Name!="main"{return errors.New("実行するGoコードは package main から始めてください")}
- for _,spec:=range f.Imports {
-  p,e:=strconv.Unquote(spec.Path.Value)
-  if e==nil&&(strings.HasPrefix(p,".")||strings.HasPrefix(p,"/")||p=="C"){
-   return errors.New("相対パスのimportやcgoは、この単一ファイル環境では使用できません")
-  }
- }
- return nil
-}
-func formatGo(code string)(formatResult,error){
- b,e:=format.Source([]byte(code));if e!=nil{return formatResult{},e}
- return formatResult{string(b),"gofmt"},nil
 }
 var goDiag = regexp.MustCompile(`^(.+?\.go):([0-9]+):(?:([0-9]+):)?\s*(.+)$`)
 func parseGoDiagnostics(out,name,severity string)[]diagnostic{

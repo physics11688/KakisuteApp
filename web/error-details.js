@@ -53,6 +53,7 @@ const board=[
  [/^invalid sleep duration$|^invalid ticks/,"待ち時間の値が正しくありません。",["0以上の数値を渡す","sleep は秒、sleep_ms はミリ秒"],"sleep_ms(500)"],
  [/^KeyboardInterrupt$/,"停止の操作でプログラムを止めました。",["間違いではないので、直す必要はない"]],
  [/^Wi-Fi connection failed$|^invalid Wi-Fi credentials$|^connect requires active STA_IF$/,"Wi-Fiにつながりませんでした。",["Wi-Fiの名前とパスワードを、大文字・小文字まで確認する","先に active(True) を実行する","5GHz専用のWi-Fiにはつながらない。2.4GHzを使う","Arduinoをルーターに近づける"],"wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect(\"名前\", \"パスワード\")"],
+ [/^no saved Wi-Fi settings$/,"ボードにWi-Fiがまだ登録されていません。",["「書き込み・Wi-Fi」を押して、Wi-Fiの名前とパスワードを登録する","または connect(\"名前\", \"パスワード\") と書く"],"wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect()"],
  [/^AP needs|^start_ap requires|^Wi-Fi AP start failed$/,"アクセスポイントを始められませんでした。",["先に active(True) を実行する","名前は英数字、パスワードは英数字8文字以上にする"],"ap = network.WLAN(network.AP_IF)\nap.active(True)\nap.start_ap(\"MyArduino\", \"password123\")"],
  [/^connect Wi-Fi or start AP first$|^disable BLE before|^cannot reconfigure Wi-Fi/,"無線を使う順番が正しくありません。",["通信の前に Wi-Fi をつなぐ","Bluetooth と Wi-Fi は同時に使えない。先に ble.active(False)"]],
  [/^expected http|HTTP|^truncated|^get\(/i,"Webとの通信がうまくいきませんでした。",["URL が http:// か https:// で始まっているか確認する","同じURLをパソコンのブラウザで開けるか試す","Wi-Fiにつながっているか確認する"],"r = requests.get(\"http://example.com/\")\nprint(r.status_code)\nr.close()"],

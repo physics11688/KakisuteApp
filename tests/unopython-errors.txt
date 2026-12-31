@@ -141,6 +141,7 @@ method requires self parameter
 min/max expects a numeric list or multiple numbers
 min/max expects numeric items
 min/max of empty list
+no saved Wi-Fi settings
 nonfinite float
 not a PWM pin
 not enough memory for this nesting

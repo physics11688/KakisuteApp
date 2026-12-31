@@ -44,7 +44,9 @@
 Goタブで単一ファイル（package main / func main）を実行できます。Go 1.23以上のツールチェーンをPATHに追加してください。標準ライブラリのみを想定し、モジュールのダウンロード、cgo、相対importは無効です。コンパイル後に実行し、リアルタイム診断は内蔵の構文解析とimportを含まないコードの型検査（完全な診断は診断欄を開いてgo buildとgo vetを実行）、整形は内蔵go/formatを使います。補完は主要標準パッケージと組み込み関数の辞書、簡易的なソース解析です。補完から既知のimportを自動挿入します。段階実行では切り取ったコードがGoの未使用変数・未使用import規則に抵触する場合があります。最初のコンパイルはキャッシュがないと時間がかかります。
 
 ## Arduino
-UnoPython 0.12以降、またはUnoOSとの統合版を書き込んだ Arduino UNO R4 WiFi が対象です。ファームウェアの書き込みはKakisuteでは行いません。
+UnoPython 0.12以降、またはUnoOSとの統合版を書き込んだ Arduino UNO R4 WiFi が対象です。ファームウェアの書き込みは、ファームウェア入りの[UnoOS](https://github.com/physics11688/UnoOS)版でできます。
+
+UnoOS版は、同じソースを `-tags unoos` でビルドしたものです。`bundle/` に `firmware.bin`、`version.txt`、`licenses.txt`、`icon.svg` が必要で、UnoOSの `tools/build_app.py` が用意します。
 
 - **実行**: プログラムをボードのメモリへ送って動かします。Flashには書き込みません。
 - **ボードに保存**: 1回実行して保存します。電源を入れて約2秒後に自動で始まります。統合版では `/home/main.py` に保存し、前の `main.py` を置き換えます。無限ループのプログラムも保存できます。

@@ -20,6 +20,14 @@ jobs:
       - run: go test -race ./...
       - run: go vet ./...
       - run: go build ./...
+      # The edition UnoOS bundles; its real firmware is added by UnoOS's build.
+      - name: Build and vet the UnoOS edition
+        shell: bash
+        run: |
+          mkdir -p bundle
+          for name in firmware.bin version.txt licenses.txt icon.svg; do echo test > "bundle/$name"; done
+          go vet -tags unoos ./...
+          go build -tags unoos -o unoos-edition-test .
       - run: go test -run "^$" -bench "^BenchmarkQuickGoCheck$" -benchmem
       - run: node tools/make-icon.cjs
       - run: git diff --exit-code -- web/icon.svg web/icon.ico icon_windows_amd64.syso icon_windows_386.syso icon_windows_arm64.syso
@@ -31,8 +39,10 @@ jobs:
 
       - run: node --check web/completion.js
       - run: node --check web/completion-python.js
+      - run: node --check web/samples.js
       - run: node --test tests/completion.test.cjs
       - run: node --test tests/completion-python.test.cjs
+      - run: node --test tests/samples.test.cjs
       - run: node --check web/editor-tools.js
       - run: node --check web/error-help.js
       - run: node --check web/error-details.js

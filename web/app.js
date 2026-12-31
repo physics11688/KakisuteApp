@@ -45,11 +45,54 @@ function switchLang(next,text,kind="command"){
 // The Arduino tab has its own port field and starts without the interactive mode,
 // so that a program can simply be run again.
 let controls="pc";const controlValues={pc:{args:"",interactive:true},uno:{args:"",interactive:false}};
+const unoosEdition=document.documentElement.dataset.edition==="unoos";
+for(const [i,s] of globalThis.KakisuteSamples.entries()){const o=document.createElement("option");o.value=i;o.textContent=s.name;$("samples").append(o)}
+$("samples").onchange=()=>{
+ const s=globalThis.KakisuteSamples[$("samples").value];$("samples").value="";if(!s||lang!=="uno")return;
+ replace(s.code,0,src.value.length,0);src.scrollTop=0;globalThis.KakisuteTools?.schedule();message("「"+s.name+"」を開きました（戻すで元のコードに戻ります）");
+};
+// Show whether a board is plugged in. This only lists ports and opens none.
+let boardTimer,boardLook=0;
+async function watchBoards(){
+ clearTimeout(boardTimer);const look=++boardLook,status=$("boardStatus");
+ status.hidden=lang!=="uno";if(lang!=="uno")return;
+ if(!document.hidden&&!busy)try{
+  const found=await api("boards");if(look!==boardLook)return;
+  const list=$("ports"),names=found.join("\n");
+  if(list.dataset.names!==names){list.dataset.names=names;list.replaceChildren(...found.map(name=>{const o=document.createElement("option");o.value=name;return o}))}
+  const text=!found.length?"○ ボードをUSBでつないでください":found.length===1?"● 接続中":"● "+found.length+"台を接続中";
+  if(status.textContent!==text)status.textContent=text;
+  status.classList.toggle("connected",found.length>0);status.title=found.join(", ");
+ }catch{if(look!==boardLook)return}
+ boardTimer=setTimeout(watchBoards,3000);
+}
+function openSetup(){
+ if(busy){message("実行中です。先に停止してください");return}
+ const port=$("args").value||$("boardStatus").title;
+ $("setupBoard").textContent=$("boardStatus").classList.contains("connected")?"書き込む先: "+port:"⚠ ボードが見つかりません。USBケーブルでつないでください。";
+ $("setupError").textContent="";$("setupFormat").checked=false;$("setupDialog").showModal();
+}
+async function setup(write){
+ const body={write,format:$("setupFormat").checked,port:$("args").value.trim(),wifiName:$("wifiName").value,wifiPass:$("wifiPass").value};
+ if(busy)return;
+ if(body.format&&!confirm("ボードに保存したファイルがすべて消えます。初期化しますか？"))return;
+ ran={lang:"uno",code:""};runEpoch++;runRequest=true;setBusy(true);$("stop").disabled=true;
+ try{
+  await api("setup",{setup:body});
+  $("wifiPass").value="";$("setupDialog").close();muted=false;lastOutput="";out.textContent="";renderRunHelp();runRequest=false;await poll();
+ }catch(e){runRequest=false;setBusy(false);$("setupError").textContent=e.message}
+}
+if(unoosEdition){
+ $("flash").hidden=false;$("flash").onclick=openSetup;$("file").accept=".py,.txt";
+ $("setupClose").onclick=()=>$("setupDialog").close();$("setupWrite").onclick=()=>setup(true);$("setupWifi").onclick=()=>setup(false);
+ $("setupForm").onsubmit=e=>e.preventDefault();
+ $("wifiShow").onchange=()=>{$("wifiPass").type=$("wifiShow").checked?"text":"password"};
+}
 function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
  args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"Arduinoのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=next!=="uno";
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=next!=="uno";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -79,6 +122,7 @@ function errorBody(original,line,language,code){
  }
  if(d.steps.length){add("b","直し方");const ol=add("ol","");for(const x of d.steps)add("li",x,"",ol)}
  if(d.good){add("b","正しい例");add("pre",d.good)}
+  if(unoosEdition&&language==="uno"&&/書き込|書き込まれて|単体版/.test(original)){const b=add("button","⚡ ボードに書き込む","error-fix");b.type="button";b.onclick=openSetup}
  return box;
 }
 let ran={lang:"",code:""};
@@ -431,7 +475,7 @@ window.addEventListener("pagehide",()=>{
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
 const shortcutsDialog=$("shortcutsDialog");
 let shortcutPreviousFocus=null;
 $("shortcutsOpen").onclick=()=>{

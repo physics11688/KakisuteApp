@@ -23,6 +23,8 @@ type fakeBoard struct {
 	noPython         bool
 	program, partial string
 	closed           bool
+	formatted        bool
+	wifi             string
 }
 
 func (f *fakeBoard) SetReadTimeout(time.Duration) error { return nil }
@@ -78,17 +80,23 @@ func (f *fakeBoard) Write(p []byte) (int, error) {
 		word, token, _ := strings.Cut(line, " ")
 		switch {
 		case f.unoos && !f.python:
-			if line == "python" && !f.noPython {
+			if line == "format YES" {
+				f.formatted = true
+				f.say("Formatted\r\nroot@uno:/# ")
+			} else if line == "python" && !f.noPython {
 				f.python = true
 				f.say("Pythonモード\r\n>>> ")
 			} else {
 				f.say("error: Python runtime not installed\r\nroot@uno:/# ")
 			}
-		case f.paste && (word == ":end" || word == ":save" || word == ":store"):
+		case f.paste && (word == ":end" || word == ":save" || word == ":store" || word == ":wifi"):
 			f.paste = false
 			source := f.program
 			f.program = token
-			status := map[string]string{":end": "OK", ":save": "SAVED", ":store": "STORED"}[word]
+			status := map[string]string{":end": "OK", ":save": "SAVED", ":store": "STORED", ":wifi": "SAVED"}[word]
+			if word == ":wifi" {
+				f.wifi = source
+			}
 			if word == ":end" && strings.Contains(source, "loop") {
 				f.looping = true
 				f.say("回転中\r\n")

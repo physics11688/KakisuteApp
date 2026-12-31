@@ -36,6 +36,7 @@ type request struct {
  Input string `json:"input"`
  Quick bool `json:"quick"`
  Save bool `json:"save"`
+ Setup *boardSetup `json:"setup"`
 }
 type settings struct{
  Lang string `json:"lang"`
@@ -82,10 +83,14 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
  }
  if r.Method=="GET"&&r.URL.Path=="/api/settings"{
   s:=settings{Lang:"py",Drafts:map[string]string{},Font:16,Theme:"dark"};if b,e:=os.ReadFile(filepath.Join(a.dir,"settings.json"));e==nil{_ = json.Unmarshal(b,&s)}
-  if _,ok:=templates[s.Lang];!ok{s.Lang="py"};if s.Font<10||s.Font>32{s.Font=16};if s.Drafts==nil{s.Drafts=map[string]string{}}
+  if _,ok:=templates[s.Lang];!ok{s.Lang="py"};if arduinoEdition{s.Lang="uno"};if s.Font<10||s.Font>32{s.Font=16};if s.Drafts==nil{s.Drafts=map[string]string{}}
   s.Theme=normalizeTheme(s.Theme)
-  respond(w,map[string]any{"settings":s,"templates":templates});return
+  respond(w,map[string]any{"settings":s,"templates":templates,"firmware":strings.TrimSpace(firmwareVersion),"python":hasPython()});return
  }
+ if r.Method=="GET"&&r.URL.Path=="/api/boards"{
+  found,e:=findBoards();if e!=nil{fail(w,e);return};respond(w,found);return
+ }
+ if r.Method=="GET"&&r.URL.Path=="/api/licenses"{respond(w,licenses);return}
  if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
  if r.URL.Path=="/api/settings"{
   var s settings;if e:=decode(w,r,&s);e!=nil{fail(w,e);return}
@@ -104,11 +109,19 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
  }
  a.mu.Lock();defer a.mu.Unlock()
  switch r.URL.Path{
- case "/api/detect":respond(w,detect(q.Code,q.Name,q.Lang))
- case "/api/run":
+ case "/api/detect":if arduinoEdition{respond(w,"uno")}else{respond(w,detect(q.Code,q.Name,q.Lang))}
+ case "/api/run","/api/setup":
   if a.stopping||(a.runContext!=nil&&a.runContext.Err()!=nil){fail(w,fmt.Errorf("Kakisute は終了中です"));return}
-  if _,ok:=templates[q.Lang];!ok{fail(w,fmt.Errorf("未対応言語"));return}
+  if _,ok:=templates[q.Lang];!ok&&q.Setup==nil{fail(w,fmt.Errorf("未対応言語"));return}
   if a.current!=nil{_,done:=a.current.snapshot();if !done{fail(w,fmt.Errorf("実行中です。先に停止してください"));return}}
+  if r.URL.Path=="/api/setup"{
+   if q.Setup==nil{fail(w,fmt.Errorf("設定がありません"));return}
+   if e:=q.Setup.check();e!=nil{fail(w,e);return}
+   if q.Setup.Write&&len(firmwareImage)==0{fail(w,fmt.Errorf("この版にはファームウェアが入っていません"));return}
+   parent:=a.runContext;if parent==nil{parent=context.Background()}
+   ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{}};a.current=j;a.jobs.Add(1)
+   go func(){defer a.jobs.Done();j.setup(ctx,*q.Setup,firmwareImage)}();if a.life!=nil{a.life.notifyJob()};respond(w,true);return
+  }
   var args []string;var e error
   if q.Lang!="uno"{args,e=splitArgs(q.Args);if e!=nil{fail(w,e);return}}
   code:=q.Code;if q.Line>0{code,e=stepCode(q.Lang,code,q.Line);if e!=nil{fail(w,e);return}}
@@ -137,12 +150,20 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
  if r.URL.Path=="/"{
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
-  b,_:=assets.ReadFile("web/index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
+  b:=indexPage();w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="completion-python.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-details.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="completion-python.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-details.js"&&name!="samples.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
+ if name=="icon.svg"&&len(editionIcon)>0{b=editionIcon}
  if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)
 }
+// The Arduino edition is the same page under its own name; app.js and the style
+// sheet look at data-edition.
+func indexPage()[]byte{
+ b,_:=assets.ReadFile("web/index.html");if !arduinoEdition{return b}
+ return []byte(strings.NewReplacer("<html ","<html data-edition=\"unoos\" ","書き捨て.app",productName).Replace(string(b)))
+}
+func hasPython()bool{_,_,e:=pythonCommand();return e==nil}
 func openBrowser(url string)error{
  var cmd *exec.Cmd
  switch runtime.GOOS{case "windows":cmd=exec.Command("rundll32","url.dll,FileProtocolHandler",url);case "darwin":cmd=exec.Command("open",url);default:cmd=exec.Command("xdg-open",url)}
@@ -153,7 +174,7 @@ func openBrowser(url string)error{
 }
 func runApp(foreground bool) (result error) {
  base,e:=os.UserConfigDir();if e!=nil{return e}
- dir:=filepath.Join(base,"Kakisute");if e=os.MkdirAll(dir,0700);e!=nil{return e}
+ dir:=filepath.Join(base,settingsFolder);if e=os.MkdirAll(dir,0700);e!=nil{return e}
  if !foreground {
   f,e:=os.OpenFile(filepath.Join(dir,"kakisute.log"),os.O_WRONLY|os.O_CREATE|os.O_TRUNC,0600)
   if e!=nil{return e};defer f.Close()
@@ -192,10 +213,10 @@ func main(){
  child:=len(os.Args)>1&&os.Args[1]=="--background-child"
  if !foreground&&!child{
   detached,e:=detachLauncher()
-  if e!=nil{startupError("Kakisute: "+e.Error());return}
+  if e!=nil{startupError(productName+": "+e.Error());return}
   if detached{return}
  }
  if e:=runApp(foreground);e!=nil{
-  if foreground{fmt.Fprintln(os.Stderr,e)}else{startupError("Kakisute: "+e.Error())}
+  if foreground{fmt.Fprintln(os.Stderr,e)}else{startupError(productName+": "+e.Error())}
  }
 }
