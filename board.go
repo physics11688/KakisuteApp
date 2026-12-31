@@ -35,19 +35,6 @@ var openBoardPort = func(name string) (boardPort, error) {
 	return serial.Open(name, &serial.Mode{BaudRate: 115200})
 }
 
-func chooseBoard(name string, found []string) (string, error) {
-	if name != "" {
-		return name, nil
-	}
-	switch len(found) {
-	case 1:
-		return found[0], nil
-	case 0:
-		return "", errors.New("Arduino UNO R4 WiFi が見つかりません。USBケーブル（データ通信対応）を確認してください")
-	}
-	return "", fmt.Errorf("ボードが複数あります。上のポート欄に使うものを入力してください: %s", strings.Join(found, ", "))
-}
-
 func openError(name string, err error) error {
 	if remote.Address(name) {
 		return err
@@ -127,15 +114,16 @@ type board struct {
 	chunks chan []byte
 	quit   chan struct{}
 	unoos  bool
-	keys   bool // takes a key for the wireless link
+	kind   string // what MicroPython calls the board, empty for an Arduino
+	keys   bool   // takes a key for the wireless link
 }
 
 // The boards to choose from: those on USB, else the one last used over Wi-Fi.
-func reachableBoards() ([]string, error) {
+func reachableBoards() ([]foundPort, error) {
 	found, err := findBoards()
 	if err == nil && len(found) == 0 {
 		if s := remote.Load(); remote.Address(s.Address) && len(s.Keys) > 0 {
-			found = []string{s.Address}
+			found = []foundPort{{s.Address, "wifi"}}
 		}
 	}
 	return found, err
@@ -287,6 +275,9 @@ func (b *board) connect(ctx context.Context) error {
 		return err
 	}
 	b.unoos = strings.Contains(text, "UnoOS Python 1 |")
+	if _, name, ok := strings.Cut(text, "[BOARD "); ok {
+		b.kind, _, _ = strings.Cut(name, "]")
+	}
 	b.keys = strings.Contains(text, ":key")
 	if !b.unoos {
 		var major, minor int
@@ -402,7 +393,7 @@ func (i *boardInput) Write(p []byte) (int, error) {
 func (i *boardInput) Close() error { return nil }
 
 type boardRun struct {
-	port        string
+	port, model string
 	save        bool
 	interactive bool
 }
@@ -424,25 +415,32 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 var boardErrorLine = regexp.MustCompile(`(?m)^(?:Python error \(line (\d+)\)|Error at line (\d+)): (.*)$`)
 
 func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
-	if d := boardDiagnostics(code); len(d) > 0 {
+	model := modelOf(o.model)
+	limits := func(d []diagnostic) error {
+		if len(d) == 0 {
+			return nil
+		}
 		j.errorLog.log(fmt.Sprintf("main.py:%d: error: %s", d[0].Line, d[0].Message))
 		return fmt.Errorf("%d行目: %s", d[0].Line, d[0].Message)
+	}
+	if err := limits(model.diagnostics(code)); err != nil {
+		return err
 	}
 	lines, err := boardLines(code)
 	if err != nil {
 		return err
 	}
-	var found []string
+	var found []foundPort
 	if o.port == "" {
 		if found, err = reachableBoards(); err != nil {
 			return err
 		}
 	}
-	name, err := chooseBoard(o.port, found)
+	name, err := model.choose(o.port, found)
 	if err != nil {
 		return err
 	}
-	j.log("▶ Arduino (" + name + ")")
+	j.log("▶ " + model.label() + " (" + name + ")")
 	port, err := openBoardPort(name)
 	if err != nil {
 		return openError(name, err)
@@ -455,6 +453,14 @@ func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
 	defer b.close()
 	if err = b.connect(ctx); err != nil {
 		return err
+	}
+	if model.micropython != (b.kind != "") {
+		// The other family has other limits, modules and pins.
+		b.leave(false)
+		if b.kind != "" {
+			return fmt.Errorf("つながっているのは %s です。上の「ボード」を選び直してください", b.kind)
+		}
+		return errors.New("つながっているのは Arduino UNO です。上の「ボード」を選び直してください")
 	}
 	decoder := &outputDecoder{dst: j}
 	out := &tailWriter{dst: decoder}

@@ -2,7 +2,7 @@
 
 package main
 
-import _ "embed"
+import "embed"
 
 // The editor that ships with UnoOS: Arduino only, with the firmware inside.
 // UnoOS's tools/build_app.py fills the bundle folder.
@@ -14,6 +14,11 @@ const (
 
 //go:embed bundle/firmware.bin
 var firmwareImage []byte
+
+// The other boards' firmware, compressed.
+//
+//go:embed bundle
+var bundle embed.FS
 
 //go:embed bundle/version.txt
 var firmwareVersion string

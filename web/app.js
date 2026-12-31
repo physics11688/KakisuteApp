@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),src=$("source"),out=$("output");
 const token=new URLSearchParams(location.search).get("token");
 const words={go:"break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any comparable true false iota nil len cap append make new copy delete clear close panic recover min max print println".split(" "),py:"and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield print input range len list dict set tuple int float str enumerate zip sorted open sum min max".split(" "),c:"auto break case char const continue default do double else enum extern float for goto if int long register return short signed sizeof static struct switch typedef union unsigned void volatile while printf scanf puts fgets malloc calloc realloc free strlen strcmp strcpy NULL FILE include define".split(" "),java:"abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long native new null package private protected public return short static super switch synchronized this throw throws transient try void volatile while true false String System println Scanner ArrayList Math".split(" ")};
-words.uno="and as break class continue def elif else except False finally for from if import in None not or pass raise return True try while".split(" ");
+const unoWords=words.uno="and as break class continue def elif else except False finally for from if import in None not or pass raise return True try while".split(" ");
 const isPython=l=>l==="py"||l==="uno";
 let lang="py",drafts={},templates={},busy=false,composing=false,saving,muted=false,lastOutput="",polling=false,settingsQueue=Promise.resolve();
 async function api(path,body){const options={headers:{"X-Kakisute-Token":token}};if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}const r=await fetch("/api/"+path,options);if(!r.ok){let msg;try{msg=(await r.json()).error}catch{}throw Error(msg||r.statusText)}return r.json()}
@@ -23,9 +23,9 @@ function highlight(force=false){
  globalThis.KakisuteTools?.paint();syncScroll();position();
 }
 function syncScroll(){$("highlight").scrollTop=src.scrollTop;$("highlight").scrollLeft=src.scrollLeft;$("numbers").scrollTop=src.scrollTop}
-function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=lang.toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
+function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=(lang==="uno"?board:lang).toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
 function remember(){drafts[lang]=src.value;clearTimeout(saving);saving=setTimeout(save,400)}
-function save(){drafts[lang]=src.value;const snapshot={lang,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
+function save(){drafts[lang]=src.value;const snapshot={lang,board,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
 function switchLang(next,text,kind="command"){
  hideCompletion();hint.hidden=true;nativeBefore=null;
  if(historyReady){
@@ -45,10 +45,27 @@ function switchLang(next,text,kind="command"){
 // The Arduino tab has its own port field and starts without the interactive mode,
 // so that a program can simply be run again.
 let controls="pc";const controlValues={pc:{args:"",interactive:true},uno:{args:"",interactive:false}};
+let board="uno";const Boards=globalThis.KakisuteBoards;
+for(const [id,b] of Object.entries(Boards.boards)){const o=document.createElement("option");o.value=id;o.textContent=b.name;$("board").append(o)}
+let samples=globalThis.KakisuteSamples;
+function showSamples(){$("samples").replaceChildren($("samples").options[0],...samples.map((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=s.name;return o}))}
+const unoTemplate=()=>templates["uno-first"]??(templates["uno-first"]=templates.uno);
+// Names, samples and limits follow the board. An untouched first program does too.
+function useBoard(id,quiet){
+ if(!Boards.boards[id])id="uno";
+ const first=unoTemplate(),old=templates.uno,micro=id!=="uno";
+ board=id;$("board").value=id;samples=Boards.samples(id)??globalThis.KakisuteSamples;showSamples();
+ templates.uno=micro?samples[0].code:first;words.uno=micro?Boards.keywords:unoWords;
+ engine.setBoard(Boards.dataset(id));globalThis.KakisuteErrorDetails.setMicropython(micro);
+ if(quiet)return;
+ if(lang==="uno"&&src.value===old)switchLang("uno",templates.uno);else if(lang==="uno")highlight(true);
+ boardControls();globalThis.KakisuteTools?.schedule();save();
+}
+$("board").onchange=()=>useBoard($("board").value);
 const unoosEdition=document.documentElement.dataset.edition==="unoos";
-for(const [i,s] of globalThis.KakisuteSamples.entries()){const o=document.createElement("option");o.value=i;o.textContent=s.name;$("samples").append(o)}
+showSamples();
 $("samples").onchange=()=>{
- const s=globalThis.KakisuteSamples[$("samples").value];$("samples").value="";if(!s||lang!=="uno")return;
+ const s=samples[$("samples").value];$("samples").value="";if(!s||lang!=="uno")return;
  replace(s.code,0,src.value.length,0);src.scrollTop=0;globalThis.KakisuteTools?.schedule();message("「"+s.name+"」を開きました（戻すで元のコードに戻ります）");
 };
 // Show whether a board is plugged in. This only lists ports and opens none.
@@ -58,22 +75,28 @@ async function watchBoards(){
  status.hidden=lang!=="uno";if(lang!=="uno")return;
  if(!document.hidden&&!busy)try{
   const found=await api("boards");if(look!==boardLook)return;
-  const list=$("ports"),names=found.join("\n");
-  if(list.dataset.names!==names){list.dataset.names=names;list.replaceChildren(...found.map(name=>{const o=document.createElement("option");o.value=name;return o}))}
-  const text=!found.length?"○ ボードをUSBでつないでください":found.length===1?(/^[\d.]+$/.test(found[0])?"📶 無線: "+found[0]:"● 接続中"):"● "+found.length+"台を接続中";
+  const names=found.map(x=>x.name),fitting=found.filter(x=>Boards.fits(board,x.kind)),list=$("ports");
+  if(list.dataset.names!==names.join("\n")){
+   list.dataset.names=names.join("\n");list.replaceChildren(...names.map(name=>{const o=document.createElement("option");o.value=name;return o}));
+   // One board that can only be another kind: change to it. "usb" may be anything.
+   if(found.length===1&&!fitting.length){const other=Object.keys(Boards.boards).find(id=>Boards.fits(id,found[0].kind));if(other){message("つないだボードに合わせて「"+Boards.boards[other].name+"」にしました");useBoard(other);return}}
+  }
+  const text=!found.length?"○ ボードをUSBでつないでください":!fitting.length?"○ 別のボードがつながっています":fitting.length===1?(fitting[0].kind==="wifi"?"📶 無線: "+fitting[0].name:"● 接続中"):"● "+fitting.length+"台を接続中";
   if(status.textContent!==text)status.textContent=text;
-  status.classList.toggle("connected",found.length>0);status.title=found.join(", ");
+  status.classList.toggle("connected",fitting.length>0);status.title=fitting.map(x=>x.name).join(", ");
  }catch{if(look!==boardLook)return}
  boardTimer=setTimeout(watchBoards,3000);
 }
 function openSetup(){
  if(busy){message("実行中です。先に停止してください");return}
  const port=$("args").value||$("boardStatus").title;
- $("setupBoard").textContent=$("boardStatus").classList.contains("connected")&&!/^[\d.]+$/.test(port)?"書き込む先: "+port:"⚠ ボードが見つかりません。USBケーブルでつないでください。";
+ $("setupBoard").textContent=$("boardStatus").classList.contains("connected")&&!/^[\d.]+$/.test(port)?"書き込む先: "+Boards.boards[board].name+"（"+port+"）":(board.startsWith("pico")?"書き込む先: "+Boards.boards[board].name+"（BOOTSEL ボタンを押したままUSBケーブルでつなぎます）":"⚠ "+Boards.boards[board].name+" が見つかりません。USBケーブルでつないでください。");
+ for(const e of document.querySelectorAll("#setupForm fieldset"))e.hidden=!Boards.boards[board].radio;
+ $("setupWifi").hidden=!Boards.boards[board].radio;$("setupTime").textContent=board==="uno"?"約30秒":board.startsWith("pico")?"約20秒":"1〜3分";
  $("setupError").textContent="";$("setupFormat").checked=false;$("setupDialog").showModal();
 }
 async function setup(write){
- const body={write,format:$("setupFormat").checked,port:$("args").value.trim(),wifiName:$("wifiName").value,wifiPass:$("wifiPass").value,linkPass:$("linkPass").value};
+ const body={write,board,format:$("setupFormat").checked,port:$("args").value.trim(),...(Boards.boards[board].radio?{wifiName:$("wifiName").value,wifiPass:$("wifiPass").value,linkPass:$("linkPass").value}:{})};
  if(busy)return;
  if(body.format&&!confirm("ボードに保存したファイルがすべて消えます。初期化しますか？"))return;
  ran={lang:"uno",code:""};runEpoch++;runRequest=true;setBusy(true);$("stop").disabled=true;
@@ -91,8 +114,8 @@ if(unoosEdition){
 function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
- args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"Arduinoのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("draw").hidden=next!=="uno";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
+ args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"ボードのポート":"コマンドライン引数");
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -161,7 +184,7 @@ async function poll(){
   else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
  }
 }
-async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,board,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -468,14 +491,14 @@ window.addEventListener("pagehide",()=>{
  pageLeaving=true;clearTimeout(liveRetry);clearTimeout(saving);clearTimeout(pollTimer);
  if(initialized){
   drafts[lang]=src.value;
-  fetch("/api/settings",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang,drafts,font:Number($("font").value),theme:$("theme").value}),keepalive:true}).catch(()=>{});
+  fetch("/api/settings",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang,board,drafts,font:Number($("font").value),theme:$("theme").value}),keepalive:true}).catch(()=>{});
  }
  liveController?.abort();liveController=null;
 });
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
 const shortcutsDialog=$("shortcutsDialog");
 let shortcutPreviousFocus=null;
 $("shortcutsOpen").onclick=()=>{

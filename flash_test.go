@@ -309,11 +309,11 @@ func TestLinkPort(t *testing.T) {
 		t.Log(time.Since(start).Round(time.Millisecond), out)
 		return out
 	}
-	if out := run(strings.Repeat("print('あ', 1.5)\n", 90), false, false); strings.Count(out, "あ 1.500000\n") != 90 {
+	if out := run(strings.Repeat("print('あ', 1.5)\n", 90), false, false); strings.Count(out, "あ 1.500000\n")+strings.Count(out, "あ 1.5\n") != 90 {
 		t.Fatal(out)
 	}
 	run("while True:\n    print('x')\n", false, true)
-	if out := run("print(nope)\n", false, false); !strings.Contains(out, "unknown name") {
+	if out := run("print(nope)\n", false, false); !strings.Contains(out, "unknown name") && !strings.Contains(out, "isn't defined") {
 		t.Fatal(out)
 	}
 	if out := run("print('kept')\n", true, false); !strings.Contains(out, "保存しました") {

@@ -2,6 +2,8 @@
 
 package main
 
+import "embed"
+
 // The general editor. Build with -tags unoos for the Arduino edition.
 const (
 	arduinoEdition = false
@@ -10,4 +12,5 @@ const (
 )
 
 var firmwareImage, editionIcon []byte
+var bundle embed.FS // empty
 var firmwareVersion, licenses string

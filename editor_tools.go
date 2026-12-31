@@ -74,7 +74,8 @@ func parseDiagnostics(out,name string)[]diagnostic{
 	}
 	return d
 }
-func checkCode(ctx context.Context,lang,code string)([]diagnostic,error){
+func checkCode(ctx context.Context,lang,code string)([]diagnostic,error){return checkBoardCode(ctx,lang,"",code)}
+func checkBoardCode(ctx context.Context,lang,board,code string)([]diagnostic,error){
 	if len(code)>256<<10{return nil,fmt.Errorf("リアルタイム検査は256 KiBまでです")}
 	timeout:=8*time.Second
 	// A cold JVM can take longer to start, especially on CI or older PCs.
@@ -85,7 +86,7 @@ func checkCode(ctx context.Context,lang,code string)([]diagnostic,error){
 	dir,err:=os.MkdirTemp("","kakisute-check-");if err!=nil{return nil,err};defer os.RemoveAll(dir)
 	if lang=="uno"{
 		// The PC's Python is optional here; the board checks the syntax as well.
-		limits:=boardDiagnostics(code)
+		limits:=modelOf(board).diagnostics(code)
 		if _,_,e:=pythonCommand();e!=nil{return limits,nil}
 		d,e:=checkCode(ctx,"py",code);if e!=nil{return limits,nil}
 		return append(limits,d...),nil

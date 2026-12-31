@@ -21,6 +21,7 @@ type fakeBoard struct {
 	paste, looping   bool
 	editor, unplug   bool
 	noPython         bool
+	micropython      bool
 	program, partial string
 	closed           bool
 	formatted        bool
@@ -119,6 +120,9 @@ func (f *fakeBoard) Write(p []byte) (int, error) {
 			f.paste, f.program = true, ""
 			f.say("Paste\r\n... ")
 		case line == ":help" && f.unoos:
+			if f.micropython {
+				f.say(":help\r\n[BOARD Raspberry Pi Pico with RP2040]")
+			}
 			f.say(":help\r\nUnoOS Python 1 | :paste :end :save" + map[bool]string{true: " :key :remote"}[f.link != nil] + " :quit\r\n>>> ")
 		case line == ":help":
 			f.say("UnoPython 0.12 | :paste\r\n>>> ")
@@ -253,13 +257,13 @@ func TestBoardProblems(t *testing.T) {
 	if strings.Trim(strings.Join(f.log, ""), "^C") != "" {
 		t.Fatal(f.log)
 	}
-	if _, e := chooseBoard("", nil); e == nil {
+	if _, e := modelOf("").choose("", nil); e == nil {
 		t.Fatal("no board")
 	}
-	if _, e := chooseBoard("", []string{"COM3", "COM4"}); e == nil || !strings.Contains(e.Error(), "COM4") {
+	if _, e := modelOf("").choose("", []foundPort{{"COM3", "uno"}, {"COM4", "uno"}}); e == nil || !strings.Contains(e.Error(), "COM4") {
 		t.Fatal(e)
 	}
-	if n, e := chooseBoard("", []string{"COM3"}); n != "COM3" || e != nil {
+	if n, e := modelOf("").choose("", []foundPort{{"COM3", "uno"}, {"COM9", "uart"}}); n != "COM3" || e != nil {
 		t.Fatal(n, e)
 	}
 }

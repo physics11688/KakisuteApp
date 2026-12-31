@@ -1,7 +1,7 @@
 "use strict";
 // Small, offline completion engine. No execution of user code.
 (function(root){
-const smart=typeof module!=="undefined"&&module.exports?require("./completion-python.js"):root.KakisutePython;
+let smart=typeof module!=="undefined"&&module.exports?require("./completion-python.js"):root.KakisutePython;
 const isPython=lang=>lang==="py"||lang==="uno";
 const table=(rows,kind="関数")=>rows.trim().split("\n").filter(Boolean).map(row=>{
  const [name,signature="",description="",detail=""]=row.trim().split("|");
@@ -612,7 +612,7 @@ function maskLine(lang,code,line){return lex(code,lang).masked.split("\n")[line-
 // what was probably meant. Messages without a name are matched to the line.
 function findMistake(lang,code,line,message){
  const attribute=/unknown (?:object |collection )?attribute|has no attribute/.test(message);
- if(!attribute&&!/unknown name|未定義の名前|not defined|undeclared|^undefined: |cannot find symbol|unknown module/.test(message))return null;
+ if(!attribute&&!/unknown name|未定義の名前|not defined|isn't defined|no module named|can't import name|undeclared|^undefined: |cannot find symbol|unknown module/.test(message))return null;
  const text=maskLine(lang,code,line);
  if(attribute){
   for(const m of text.matchAll(/([\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*)\.([\p{L}_][\p{L}\p{N}_]*)/gu)){
@@ -623,7 +623,7 @@ function findMistake(lang,code,line,message){
  }
  const module=text.match(/^\s*(?:from|import)\s+(\w+)/);
  if(module&&isPython(lang)){const all=moduleNames(lang).map(name=>({name}));return all.some(x=>x.name===module[1])?null:{name:module[1],guess:closest(all,module[1]),choices:all.map(x=>x.name)}}
- const known=globals(lang,code,[]).filter(x=>x.kind!=="識別子"),words=isPython(lang)?new Set("and as break class continue def elif else except False finally for from if import in is None not or pass raise return True try while self lambda global with print range".split(" ")):new Set();
+ const known=globals(lang,code,[]).filter(x=>x.kind!=="識別子"),words=isPython(lang)?new Set("and as break class continue def elif else except False finally for from if import in is None not or pass raise return True try while self lambda global with print range async await assert del nonlocal yield".split(" ")):new Set();
  const parameters=new Set([...lex(code,lang).masked.matchAll(/\bdef\s+\w+\s*\(([^)]*)\)/g)].flatMap(m=>m[1].split(",").map(x=>x.split("=")[0].trim())));
  const quoted=message.match(/['‘’"]([\p{L}_][\p{L}\p{N}_]*)['‘’"]|(?:可能性|undefined): ([\p{L}_][\p{L}\p{N}_]*)/u);
  const names=quoted?[quoted[1]||quoted[2]]:[...text.matchAll(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu)].map(m=>m[0]);
@@ -643,6 +643,8 @@ function findMistake(lang,code,line,message){
 function closest(rows,name){
  return (rows.find(x=>x.name!==name&&x.name.toLowerCase()===name.toLowerCase())||name.length>=3&&rows.find(x=>x.name!==name&&nearly(x.name,name)))?.name||"";
 }
-const engine={maskLine,findMistake,complete,signature,lookup,missingHeader,missingGoImport,missingPythonImport,acceptEdit,newlineEdit,pairEdit};
+// The board tab's names differ between boards: see boards.js.
+function setBoard(data){smart=data;members.uno={...smart.modules,...smart.constants};globalCache=null}
+const engine={setBoard,maskLine,findMistake,complete,signature,lookup,missingHeader,missingGoImport,missingPythonImport,acceptEdit,newlineEdit,pairEdit};
 if(typeof module!=="undefined"&&module.exports)module.exports=engine;else root.KakisuteCompletion=engine;
 })(globalThis);

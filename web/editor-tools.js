@@ -69,7 +69,7 @@ function schedule(detail=false){
  timer=setTimeout(async()=>{
   const own=new AbortController();controller=own;status.textContent="検査中…";
   try{
-   const r=await fetch("/api/check",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang:language,code,quick:language==="go"&&!detail}),signal:own.signal});
+   const r=await fetch("/api/check",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang:language,board,code,quick:language==="go"&&!detail}),signal:own.signal});
    const d=await r.json();if(!r.ok)throw Error(d.error||r.statusText);
    if(id!==revision||lang!==language||src.value!==code)return;
    diagnostics=d;snapshot={lang:language,code};

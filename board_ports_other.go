@@ -2,19 +2,14 @@
 
 package main
 
-import (
-	"strings"
+import "go.bug.st/serial/enumerator"
 
-	"go.bug.st/serial/enumerator"
-)
-
-func findBoards() ([]string, error) {
+func findBoards() ([]foundPort, error) {
 	ports, err := enumerator.GetDetailedPortsList()
-	found := []string{}
+	found := []foundPort{}
 	for _, p := range ports {
-		// 1002: running program, 006D: bootloader.
-		if p.IsUSB && p.VID == "2341" && (p.PID == "1002" || strings.EqualFold(p.PID, "006D")) {
-			found = append(found, p.Name)
+		if kind := portKind(p.VID, p.PID); p.IsUSB && kind != "" {
+			found = append(found, foundPort{p.Name, kind})
 		}
 	}
 	return found, err

@@ -43,20 +43,21 @@
 ## Go言語
 Goタブで単一ファイル（package main / func main）を実行できます。Go 1.23以上のツールチェーンをPATHに追加してください。標準ライブラリのみを想定し、モジュールのダウンロード、cgo、相対importは無効です。コンパイル後に実行し、リアルタイム診断は内蔵の構文解析とimportを含まないコードの型検査（完全な診断は診断欄を開いてgo buildとgo vetを実行）、整形は内蔵go/formatを使います。補完は主要標準パッケージと組み込み関数の辞書、簡易的なソース解析です。補完から既知のimportを自動挿入します。段階実行では切り取ったコードがGoの未使用変数・未使用import規則に抵触する場合があります。最初のコンパイルはキャッシュがないと時間がかかります。
 
-## Arduino
-UnoPython 0.12以降、またはUnoOSとの統合版を書き込んだ Arduino UNO R4 WiFi が対象です。ファームウェアの書き込みは、ファームウェア入りの[UnoOS](https://github.com/physics11688/UnoOS)版でできます。
+## マイコン
+UnoPython 0.12以降、またはUnoOSとの統合版を書き込んだ Arduino UNO R4 WiFi と、UnoOSを書き込んだ Raspberry Pi Pico / Pico W、ESP32 Dev Module、ESP32-S3 が対象です。上の **ボード** で選びます。別のボードをつなぐと、分かる場合は自動で切り替わります。ファームウェアの書き込みは、ファームウェア入りの[UnoOS](https://github.com/physics11688/UnoOS)版でできます。
 
-UnoOS版は、同じソースを `-tags unoos` でビルドしたものです。`bundle/` に `firmware.bin`、`version.txt`、`licenses.txt`、`icon.svg` が必要で、UnoOSの `tools/build_app.py` が用意します。
+UnoOS版は、同じソースを `-tags unoos` でビルドしたものです。`bundle/` に `firmware.bin`、`version.txt`、`licenses.txt`、`icon.svg`、PicoとESP32のファームウェアが入った `boards/` が必要で、UnoOSの `tools/build_app.py` が用意します。
 
 - **実行**: プログラムをボードのメモリへ送って動かします。Flashには書き込みません。
 - **ボードに保存**: 1回実行して保存します。電源を入れて約2秒後に自動で始まります。統合版では `/home/main.py` に保存し、前の `main.py` を置き換えます。無限ループのプログラムも保存できます。
 - **停止**: ボードへCtrl+Cを送ります。GPIOの出力やWi-Fiの接続は残ることがあります。
 - **Python 対話**: 実行後、下の入力欄から1行ずつ命令を送れます。
-- **大きさの上限**: 中身のある行は96行、全体は255行・2047バイト、1行は191バイト。超えると送る前に知らせます。
-- `input()`、f文字列、`print(…, end="")` のような名前付きの引数は使えません。使える命令は[UnoPythonのAPI](https://github.com/physics11688/UnoPython/blob/main/docs/api.md)を参照してください。
+- **大きさの上限（UNO）**: 中身のある行は96行、全体は255行・2047バイト、1行は191バイト。超えると送る前に知らせます。PicoとESP32では全体で16,000バイト、1行500バイトです。
+- UNOでは、`input()`、f文字列、`print(…, end="")` のような名前付きの引数は使えません。使える命令は[UnoPythonのAPI](https://github.com/physics11688/UnoPython/blob/main/docs/api.md)を参照してください。
 
 ### つながらないとき
 - 充電専用ではなく、データ通信ができるUSBケーブルを使います。
 - Arduino IDEのシリアルモニタなど、同じボードを使うアプリを閉じます。同時に使えるのは1つだけです。
+- ESP32が見つからないときは、基板のUSBチップ（CP2102やCH340）のドライバーをパソコンに入れます。
 - UnoOSの画面でエディタを開いたままなら、保存して閉じます。
 - Linuxで「開く権限がありません」と出たら、端末で `sudo usermod -aG dialout $USER` を実行します。シリアルポートを使う権限を自分に付ける命令です。その後、ログインし直します。

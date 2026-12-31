@@ -91,6 +91,43 @@ const connection=[
  [/Pythonの画面になりません|Pythonを開始できません/,"Arduinoが別の作業をしている途中です。",["シリアル画面でエディタを開いていたら、保存して閉じる","リセットボタンを1回押す（保存していない内容は消える）"]],
  [/保存できませんでした/,"Arduinoの中に保存できませんでした。",["実行結果に出ている理由を確認する","初めて使う基板では、UnoOSの画面で format YES を実行する（中のファイルは消える）","いらないファイルを消して空きを作る"]]
 ];
+// MicroPython on Pico and ESP32 shortens Python's own messages.
+const micro=[
+ [/name '.*' isn't defined/,"使っている名前が見つかりません。",["名前のつづりと大文字・小文字を確認する","使う行より前で値を入れるか import する","文字として使うなら \" で囲む"],"count = 0\nprint(count)"],
+ [/no module named|can't import name/,"import しようとしたものが、ボードの中にありません。",["モジュール名のつづりを確認する","パソコン用のモジュール（numpy など）は使えない","自分で作った .py は、UnoOSの /home に保存しておく"]],
+ [/local variable referenced before assignment/,"関数の外にある変数を、関数の中で変えようとしています。",["関数の最初に global 変数名 を書く"],"count = 0\ndef add():\n    global count\n    count += 1"],
+ [/memory allocation failed|MemoryError/,"ボードのメモリーが足りません。",["大きなリストや長い文字列を減らす","使い終わったら del で消し、gc.collect() を呼ぶ","データは少しずつ読み書きする"]],
+ [/can't create thread|core1 in use/,"スレッドをこれ以上増やせません。",["Picoで増やせるスレッドは1つだけ","たくさん同時に動かすなら asyncio を使う"],"asyncio.run(main())"],
+ [/maximum recursion depth/,"関数が自分を呼び続けています。",["呼ぶのをやめる条件があるか確認する"]],
+ [/unsupported types? for|can't convert '.*' object to str|can't convert \w+ to /,"種類の違う値を一緒に計算しようとしています。",["数を文字とつなぐときは str() で変えるか、f文字列を使う","計算したいときは int() か float() で数に変える"],"print(f\"値は {x} です\")"],
+ [/object has no attribute/,"その部品や値には、書いた名前の命令がありません。",["ドットの後のつづりを確認する","変数に入っている値を print で確かめる"]],
+ [/object isn't callable/,"命令ではないものに ( ) を付けて呼んでいます。",["同じ名前の変数で、命令を上書きしていないか確認する","名前のつづりを確認する"]],
+ [/object isn't iterable|object isn't subscriptable|object not iterable/,"くり返しや [ ] が使えない値です。",["値が None や数になっていないか print で確かめる","関数に return を書き忘れていないか確認する"]],
+ [/takes \d+ positional|function takes|function missing|unexpected keyword|extra (?:positional|keyword)|argument (?:num|missing|should)/,"命令に渡す値の数か名前が違います。",["かっこの中の値の数を確認する","命令の名前にマウスを重ねて、使い方を見る"]],
+ [/invalid syntax for/,"数字ではない文字列を数に変えようとしています。",["int() や float() に渡す文字列を print して確かめる","小数の文字列は float() で変える"],"x = float(\"3.5\")"],
+ [/has no len\(\)/,"長さのない値に len() を使っています。",["len() は文字列やリストに使う"],"len([1, 2, 3])"],
+ [/support item (?:assignment|deletion)/,"中身を変えられない値を変えようとしています。",["( ) のタプルや文字列は変えられない。変えたいときは [ ] のリストを使う"],"x = [1, 2, 3]\nx[0] = 5"],
+ [/invalid syntax/,"Pythonの文法に合わないところがあります。",["かっこや引用符が閉じているか確認する","行の最後の : や、全角の記号を確認する","1つ前の行も見る"]],
+ [/unindent doesn't match|unexpected indent|IndentationError/,"行の始まりの空白の数がそろっていません。",["同じまとまりの行は、空白を同じ数にする","「整形」ボタンを試す"]],
+ [/invalid pin|Pin\(\d+\) doesn't|can only be input|expecting a pin/,"そのピンは使えないか、その使い方ができません。",["ピン番号を確認する。補完に出る番号が使える","ESP32の34〜39は入力だけ","アナログ入力は決まったピンだけ"]],
+ [/ENOENT/,"ファイルが見つかりません。",["ファイル名のつづりを確認する","保存した場所を確認する。/home/ から書くと確実"]],
+ [/ENOSPC|OSError: 28$/,"ボードの保存領域がいっぱいです。",["いらないファイルを消す"]],
+ [/no registered Wi-Fi/,"Wi-Fiがまだボードに登録されていません。",["「書き込み・Wi-Fi」でWi-Fiの名前とパスワードを登録する","または wifi.connect(名前, パスワード) と書く"]],
+ [/Wi-Fi connection failed|Wifi Internal/,"Wi-Fiにつながりませんでした。",["名前とパスワードを確認する","5GHzだけのWi-Fiには使えない。2.4GHzにつなぐ","ルーターに近づける"]],
+ [/ECONN|EHOSTUNREACH|ETIMEDOUT|-202|EINPROGRESS/,"通信の相手から返事がありません。",["Wi-Fiにつながっているか確認する","アドレスのつづりを確認する","時間をおいて試す"]],
+ [/EADDRINUSE/,"同じ番号のサーバーがまだ動いています。",["ボードのリセットボタンを押してから、もう一度実行する"]],
+ [/sensor did not answer/,"センサーから返事がありません。",["電源、GND、信号線の配線を確認する","ピン番号が配線と同じか確認する"]],
+ [/^music note|music note must/,"音符の書き方が正しくありません。",["C4、F#5、Bb3:2、休みは R のように書く"],"music.play(8, \"C4 D4 E4:2\")"],
+ [/KeyboardInterrupt/,"プログラムを途中で止めました。",[]]
+];
+let micropython=false;
+const linking=[
+ [/BOOTSEL|RPI-RP2/,"Picoが書き込みモードになっていません。",["USBケーブルを抜く","Picoの BOOTSEL ボタンを押したまま、USBケーブルを挿す","RPI-RP2 というドライブが出たら、ボタンを離して「書き込む」を押す"]],
+ [/BOOTボタン|書き込みモードにできません/,"ESP32が書き込みモードになっていません。",["BOOT ボタンを押したまま、RST（EN）ボタンを1回押して離す","BOOT を離して「書き込む」を押す","ほかのアプリがポートを使っていたら閉じる"]],
+ [/「ボード」を選び直して/,"画面で選んだボードと、つないだボードが違います。",["上の「ボード」で、つないでいる基板の名前を選ぶ"]],
+ [/書き込まれているか確認|応答がありません/,"ボードにUnoOSが入っていないか、動いていません。",["基板のリセットボタンを押し、3秒待ってからもう一度実行する","初めて使うボードなら「書き込み・Wi-Fi」で書き込む"]],
+ [/が見つかりません。(?:USB|つない)/,"パソコンがボードを見つけられません。",["USBケーブルを挿し直す。充電専用のケーブルでは通信できない","上の「ボード」が、つないでいる基板と同じか確認する","ESP32で見つからないときは、基板のUSBチップ（CP2102 や CH340）のドライバーを入れる","別のUSB端子に直接つなぐ"]]
+];
 // The most frequent mistakes in the languages that run on the PC.
 const general=[
  [/name '.*' is not defined|未定義の名前/,"",["名前のつづりと大文字・小文字を確認する","使う行より前で値を入れる","文字として使うなら \" で囲む"],"count = 0\nprint(count)"],
@@ -123,7 +160,7 @@ const general=[
 ];
 // UnoPython's messages are short; matching them elsewhere would mislead.
 function find(message,lang=""){
- for(const list of lang==="uno"?[board,connection,general]:[general])for(const row of list)if(row[0].test(message))return {what:row[1],steps:row[2],good:row[3]||""};
+ for(const list of lang==="uno"?(micropython?[linking,micro,connection,general]:[board,connection,general]):[general])for(const row of list)if(row[0].test(message))return {what:row[1],steps:row[2],good:row[3]||""};
  return null;
 }
 // Mistakes that can be seen in the line itself, whatever the message says.
@@ -143,7 +180,7 @@ function lineCauses(lang,text,masked){
   const a=head.split(open).length,b=head.split(close).length;
   if(a!==b&&lang==="uno")add((a>b?close:open)+" が足りません（"+open+" が"+(a-1)+"個、"+close+" が"+(b-1)+"個）。");
  }
- if(lang==="uno"){
+ if(lang==="uno"&&!micropython){
   if(/(?:^|[^\w])[fF]["']/.test(text)&&/(?:^|[^\w])[fF]\s/.test(masked+" "))add("Arduinoでは f文字列（f\"…\"）は使えません。print(\"値\", x) のようにカンマで並べます。");
   if(/\w\s*\([^()]*\b\w+\s*=(?!=)/.test(head)&&!/^def\b/.test(head))add("Arduinoでは、end= や key= のような「名前=値」の渡し方は使えません。値だけを順番に渡します。");
   const banned=head.match(/^(with|global|nonlocal|del|assert|async|match)\b|\b(lambda|yield|await)\b/);
@@ -184,6 +221,6 @@ function detail({message,line=0,lang="",code=""},engine){
  }
  return result;
 }
-const api={detail,find,lineCauses,board};
+const api={setMicropython:on=>{micropython=on},micro,detail,find,lineCauses,board};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.KakisuteErrorDetails=api;
 })(globalThis);

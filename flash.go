@@ -169,6 +169,7 @@ type boardSetup struct {
 	Write    bool   `json:"write"`
 	Format   bool   `json:"format"`
 	Port     string `json:"port"`
+	Board    string `json:"board"`
 	WifiName string `json:"wifiName"`
 	WifiPass string `json:"wifiPass"`
 	LinkPass string `json:"linkPass"` // for using the board over Wi-Fi
@@ -196,6 +197,9 @@ func (s boardSetup) check() error {
 			return err
 		}
 	}
+	if !modelOf(s.Board).radio && (s.WifiName != "" || s.LinkPass != "") {
+		return errors.New("このボードには無線がありません。Wi-Fiと合言葉の欄を空にしてください")
+	}
 	if remote.Address(s.Port) {
 		return errors.New("書き込みと登録には、USBケーブルでの接続が必要です")
 	}
@@ -209,10 +213,18 @@ func (j *job) setupBoard(ctx context.Context, s boardSetup, image []byte) error 
 	if err := s.check(); err != nil {
 		return err
 	}
+	model := modelOf(s.Board)
 	if s.Write {
-		if err := checkFirmware(image); err != nil {
+		if err := model.checkImage(image); err != nil {
 			return err
 		}
+	}
+	if s.Write && model.micropython {
+		name, err := j.flashModel(ctx, model, s.Port, image)
+		if err != nil {
+			return err
+		}
+		return j.prepareBoard(context.WithoutCancel(ctx), name, s)
 	}
 	name := s.Port
 	if name == "" {
@@ -220,7 +232,7 @@ func (j *job) setupBoard(ctx context.Context, s boardSetup, image []byte) error 
 		if err != nil {
 			return err
 		}
-		if name, err = chooseBoard("", found); err != nil {
+		if name, err = model.choose("", found); err != nil {
 			return err
 		}
 	}
@@ -273,6 +285,9 @@ func (j *job) prepareBoard(ctx context.Context, name string, s boardSetup) error
 		return err
 	}
 	defer b.leave(false)
+	if model := modelOf(s.Board); model.micropython != (b.kind != "") {
+		return errors.New("選んだボードとつながっているボードが違います。上の「ボード」を選び直してください")
+	}
 	if !b.unoos {
 		return errors.New("Wi-Fiの登録にはUnoOSとの統合版が必要です。「書き込む」を選んでください")
 	}

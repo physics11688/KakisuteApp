@@ -213,6 +213,6 @@ const autoImports={
  uno:[...modules.machine.map(x=>["machine",x.name]),...["sleep_ms","sleep","ticks_ms","ticks_diff"].map(x=>["time",x]),["webserver","Server"],["neopixel","NeoPixel"],...["matrix","music","sensor","math","network","requests","socket","bluetooth"].map(x=>[x])],
  py:[["random","randint"],["random","choice"],["time","sleep"],["math","sqrt"],...["math","random","time","os","sys","json"].map(x=>[x])]
 };
-const api={builtins,modules,moduleHelp,constants,types,results,values,snippets:{py:python,uno:[...arduino,...python],...others},autoImports};
+const api={table,value,snippet,builtins,modules,moduleHelp,constants,types,results,values,snippets:{py:python,uno:[...arduino,...python],...others},autoImports};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.KakisutePython=api;
 })(globalThis);
