@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const engine=require("../web/completion.js"),{detail,find}=require("../web/error-details.js"),{explain,runtimeHints}=require("../web/error-help.js");
 const on=(message,code,line=1,lang="uno")=>detail({message,code,line,lang},engine);
 test("every UnoPython message has an explanation and steps",()=>{
- const list=fs.readFileSync(path.join(__dirname,"unopython-errors.txt"),"utf8").trim().split("\n");
+ const list=fs.readFileSync(path.join(__dirname,"unopython-errors.txt"),"utf8").trim().split(/\r?\n/);
  assert.ok(list.length>150);
  for(const message of list){const d=find(message,"uno");assert.ok(d?.what&&d.steps.length,message);assert.equal(explain(message,"uno"),d.what)}
 });
@@ -11,7 +11,7 @@ test("typing slips are named and can be fixed",()=>{
  let d=on("unknown name","x = 1\nprnit(x)",2);
  assert.equal(d.source,"prnit(x)");assert.match(d.causes[0],/print/);assert.equal(d.fix.code,"x = 1\nprint(x)");
  d=on("unknown attribute","from machine import Pin\nled = Pin(13, Pin.OUT)\nled.togle()",3);
- assert.equal(d.fix.code.split("\n")[2],"led.toggle()");
+ assert.equal(d.fix.code.split(/\r?\n/)[2],"led.toggle()");
  d=on("unknown attribute","led = Pin(13)\nled.blink()",2);assert.match(d.causes[0],/on、off、toggle/);assert.equal(d.fix,null);
  d=on("unknown name","counter = 0\nprint(countr)",2);assert.match(d.fix.code,/print\(counter\)/);
  d=on("name 'pritn' is not defined","pritn(1)",1,"py");assert.equal(d.fix.code,"print(1)");
