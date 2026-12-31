@@ -291,15 +291,16 @@ func TestLinkPort(t *testing.T) {
 	if name == "" {
 		t.Skip("no board")
 	}
+	model := os.Getenv("KAKISUTE_TEST_BOARD") // none: an Arduino
 	j := &job{}
-	err := j.setupBoard(context.Background(), boardSetup{Port: name, Format: true, WifiName: "home", WifiPass: "password", LinkPass: "long enough"}, nil)
+	err := j.setupBoard(context.Background(), boardSetup{Port: name, Board: model, Format: true, WifiName: "home", WifiPass: "password", LinkPass: "long enough"}, nil)
 	if out, _ := j.snapshot(); err != nil || !strings.Contains(out, "unossh 127.0.0.1") {
 		t.Fatal(err, out)
 	}
 	run := func(code string, save bool, stop bool) string {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		j := &job{cancel: cancel, errorLog: &job{}, board: boardRun{port: "127.0.0.1", save: save}}
+		j := &job{cancel: cancel, errorLog: &job{}, board: boardRun{port: "127.0.0.1", model: model, save: save}}
 		if stop {
 			time.AfterFunc(2*time.Second, cancel)
 		}
