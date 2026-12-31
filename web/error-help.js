@@ -1,6 +1,7 @@
 "use strict";
 // Local, deterministic explanations. The original diagnostic is never replaced.
 (function(root){
+ const details=typeof module!=="undefined"&&module.exports?require("./error-details.js"):root.KakisuteErrorDetails;
  const rules=[
 
  [/^undefined:\s*(.+)$/i,m=>"「"+m[1]+"」が定義されていません。変数や関数の名前、宣言、必要な import を確認しましょう。"],
@@ -93,15 +94,16 @@
  [/ValueError/i,()=>"値の種類は合っていますが、その内容が処理に適していません。入力した値や変換する文字列を確認しましょう。"],
  [/exec:.*executable file not found|executable file not found|command not found/i,()=>"実行に必要なプログラムが見つかりません。Python、GCC/Clang、Javaなどをインストールし、PATHが設定されているか確認しましょう。"]
  ];
- function explain(message){
-  const s=String(message??"");
+ function explain(message,lang=""){
+  const s=String(message??""),own=details.find(s,lang)?.what;
+  if(own)return own;
   for(const [pattern,fn] of rules){const m=s.match(pattern);if(m)return fn(m)}
   return "";
  }
- function runtimeHints(stderr,failure=""){
+ function runtimeHints(stderr,failure="",lang=""){
   const hints=[],seen=new Set();
   const add=(original,line=0,severity="error")=>{
-   const jp=explain(original)||(severity==="warning"?"注意が必要な書き方が見つかりました。実行できる場合でも、意図した処理になるか確認しましょう。詳しくは原文を確認してください。":"個別の日本語解説は未登録です。原文と指摘された行を確認しましょう。");
+   const jp=explain(original,lang)||(severity==="warning"?"注意が必要な書き方が見つかりました。実行できる場合でも、意図した処理になるか確認しましょう。詳しくは原文を確認してください。":"個別の日本語解説は未登録です。原文と指摘された行を確認しましょう。");
    const key=severity+"\u0000"+line+"\u0000"+original;
    if(seen.has(key))return;
    seen.add(key);hints.push({original,jp,line,severity});
@@ -127,7 +129,7 @@
    if(/undefined reference to|unresolved external symbol|segmentation fault|access violation/i.test(line))add(line);
   }
   if(failure){
-   const jp=explain(failure);
+   const jp=explain(failure,lang);
    if(jp)add(failure);
    if(!hints.some(x=>x.severity==="error"))hints.unshift({original:failure,jp:"実行が正常に終了しませんでした。上の実行結果にある最初のエラーを確認しましょう。",line:0,severity:"error"});
   }

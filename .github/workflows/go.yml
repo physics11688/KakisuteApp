@@ -30,10 +30,14 @@ jobs:
       - run: node --check web/app.js
 
       - run: node --check web/completion.js
+      - run: node --check web/completion-python.js
       - run: node --test tests/completion.test.cjs
+      - run: node --test tests/completion-python.test.cjs
       - run: node --check web/editor-tools.js
       - run: node --check web/error-help.js
+      - run: node --check web/error-details.js
       - run: node --test tests/error-help.test.cjs
+      - run: node --test tests/error-details.test.cjs
 
       - name: Test Unix installer
         if: runner.os != 'Windows'

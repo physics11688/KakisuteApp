@@ -1,0 +1,222 @@
+ADC requires A0..A5 (14..19)
+AP needs ASCII SSID and password (8..63 characters; no quotes/backslash)
+DAC requires A0 (14)
+HTTP connect failed
+HTTP header budget exceeded
+HTTP request too long
+HTTPS connect or certificate validation failed
+KeyboardInterrupt
+NUL cannot be decoded into UnoPython str
+NUL not supported in str
+Server(port) requires port 1..65535
+TCP connect failed
+TCP listen failed
+UDP auto-bind failed; bind a local port explicitly
+UDP bind failed
+UDP receive failed
+UDP send failed
+Wi-Fi AP start failed
+Wi-Fi connection failed
+__init__ must return None
+accept failed
+ambiguous HTTP body framing
+attribute assignment requires current instance
+bind requires wildcard address and nonzero port
+block nesting limit
+break/continue/return outside appropriate block
+bytes limit 512
+bytes membership expects byte 0..255 or bytes
+bytes pool full
+cannot assign to constant
+cannot reconfigure Wi-Fi inside web handler
+class body supports methods and pass only
+class takes no arguments
+class/instance is only valid in its source run
+collection comparison nesting limit
+collection item pool full (64 cells)
+collection pool full (12 live containers)
+comprehension expects iterable
+compressed HTTP body unsupported
+connect Wi-Fi or start AP first
+connect requires active STA_IF
+dictionary changed size during iteration
+dictionary key not found
+disable BLE before using Wi-Fi
+division by zero
+duplicate class declaration
+duplicate parameter
+duplicate web route
+encode/decode accepts no arguments
+expected )
+expected ) after range
+expected ): after range
+expected , or )
+expected , or ]
+expected , or }
+expected :
+expected : after class
+expected : after except
+expected =
+expected ]
+expected attribute
+expected bytes or str
+expected class name
+expected comprehension closing bracket
+expected exception alias
+expected expression
+expected for name in comprehension
+expected for name in iterable:
+expected from module import name
+expected http:// or https:// URL
+expected import alias
+expected imported name
+expected indented block
+expected indented class body
+expected indented exception block
+expected module name
+expected number
+expected numeric operands
+expected one argument
+expected pin number
+expected try: and indented block
+expected up to 4 parameter names
+expression nesting limit
+for expects an iterable
+function aliases not supported
+function call depth limit
+function is only valid in its source run
+function table full
+get(url) or post(url, data) expected
+incomparable operands
+index must be integer
+index out of range or not indexable
+integer overflow
+invalid DAC value
+invalid HTTP CRLF
+invalid HTTP chunk length
+invalid HTTP chunk terminator
+invalid HTTP content length
+invalid HTTP header
+invalid HTTP host
+invalid HTTP path; use URL encoding
+invalid HTTP port
+invalid HTTP status
+invalid Pin mode
+invalid UDP destination or payload
+invalid Wi-Fi credentials
+invalid arguments or unsupported call
+invalid collection method arguments
+invalid constructor arguments
+invalid except clause order
+invalid exponent
+invalid finally clause
+invalid function declaration
+invalid hex escape
+invalid numeric string
+invalid or oversized HTTP line
+invalid pop arguments
+invalid remote address
+invalid sleep duration
+invalid socket state, arguments or read size (0..512)
+invalid ticks arguments
+invalid try else clause
+invalid webserver arguments
+leading zero in decimal integer
+len expects a sequence or dictionary
+line too long (191 bytes max)
+list index out of range
+literal too long
+loop control outside loop
+math domain or range error
+math function expects one number
+maximum 255 physical lines
+maximum 3 classes
+maximum 6 arguments
+maximum 6 web routes
+maximum 96 nonempty lines
+membership requires list, dictionary, string or bytes
+method accepts at most 3 explicit arguments
+method requires an instance of its class
+method requires self parameter
+min/max expects a numeric list or multiple numbers
+min/max expects numeric items
+min/max of empty list
+nonfinite float
+not a PWM pin
+not enough memory for this nesting
+numeric literal out of range
+numeric result out of range
+numeric string out of range
+object does not support item assignment
+object is not callable
+only (host, port) tuples supported
+only Pin.PULL_UP on input supported
+only one webserver per program
+only single module import supported
+only top-level class supported
+only top-level def supported
+pin is in use by Servo
+pin must be 0..19 (A0..A5 = 14..19)
+raise expects a string message
+raise requires a supported exception name
+range expects 1..3 arguments
+range expects integers
+range step cannot be zero
+register a route before run()
+return outside function
+route('/path', zero_argument_function, 'GET' or 'POST') expected
+single base class required
+slice indices must be integers or None
+slice requires list, str or bytes
+slice step cannot be zero
+slice too large
+socket is closed
+socket read failed
+socket supports AF_INET, SOCK_STREAM or SOCK_DGRAM
+socket table full (4 sockets)
+socket timeout
+socket write failed
+source too large
+start_ap requires active AP_IF
+str expects a scalar value
+str expects one argument
+string pool full; use :reset
+string too long
+sum expects a list
+sum expects numeric items
+truncated HTTP body
+try requires except or finally
+unexpected HTTP EOF
+unexpected class indentation
+unexpected import syntax
+unexpected indentation
+unexpected text after assignment
+unexpected text after attribute assignment
+unexpected text after break
+unexpected text after continue
+unexpected text after expression
+unexpected text after pass
+unexpected text after raise
+unexpected text after return
+unhashable dictionary key
+unknown attribute
+unknown base class
+unknown collection attribute
+unknown module
+unknown name
+unknown object attribute
+unsupported HTTP status
+unsupported HTTP transfer encoding
+unsupported collection constructor arguments
+unsupported escape
+unsupported exception type
+unterminated escape
+unterminated literal
+use spaces for indentation
+variable table full
+web handler must return str, bytes, int, bool or None
+webserver accept failed
+webserver listen failed
+webserver must be created in this program run
+webserver setup/run must be at top level
+wrong number of function arguments

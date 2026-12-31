@@ -9,7 +9,7 @@
   return {start:start>0?start-1:start,end,clipboard:text.slice(start,end)+"\n",caret:start>0?start-1:start};
  }
  function toggleComment(text,start,end,lang,direction="none"){
-  const marker=lang==="py"?"#":"//";
+  const marker=lang==="py"||lang==="uno"?"#":"//";
   const first=lineStart(text,start);
   // A selection ending exactly at the next line's beginning excludes that line.
   const last=lineEnd(text,end>start&&end===lineStart(text,end)?end-1:end);

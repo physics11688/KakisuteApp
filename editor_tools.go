@@ -83,6 +83,13 @@ func checkCode(ctx context.Context,lang,code string)([]diagnostic,error){
 	if lang=="go"{timeout=45*time.Second}
 	ctx,cancel:=context.WithTimeout(ctx,timeout);defer cancel()
 	dir,err:=os.MkdirTemp("","kakisute-check-");if err!=nil{return nil,err};defer os.RemoveAll(dir)
+	if lang=="uno"{
+		// The PC's Python is optional here; the board checks the syntax as well.
+		limits:=boardDiagnostics(code)
+		if _,_,e:=pythonCommand();e!=nil{return limits,nil}
+		d,e:=checkCode(ctx,"py",code);if e!=nil{return limits,nil}
+		return append(limits,d...),nil
+	}
 	if lang=="py"{
 		out,e:=pythonTool(ctx,dir,"check",code);if e!=nil{return nil,fmt.Errorf("Python検査: %w",e)}
 		d:=[]diagnostic{};if e=json.Unmarshal([]byte(out),&d);e!=nil{return nil,fmt.Errorf("Python検査の結果を読み取れません: %w",e)};return d,nil
@@ -148,6 +155,7 @@ func indentBraces(code string)string{
 }
 func formatCode(ctx context.Context,lang,code string)(formatResult,error){
 	if lang=="go"{return formatGo(code)}
+	if lang=="uno"{lang="py"}
 	ctx,cancel:=context.WithTimeout(ctx,10*time.Second);defer cancel()
 	dir,err:=os.MkdirTemp("","kakisute-format-");if err!=nil{return formatResult{},err};defer os.RemoveAll(dir)
 	if lang=="py"{

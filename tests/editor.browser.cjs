@@ -170,6 +170,19 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await source.fill("print(unknown_variable)");
   await page.waitForFunction(()=>/警告 [1-9]/.test(document.querySelector("#checkStatus").textContent));
   assert.match(await page.locator("#problems").innerText(),/unknown_variable/);
+  // Arduino: guided completion, and an error that can be fixed with one click.
+  await page.locator('#languages button[data-lang="uno"]').click();
+  assert.equal(await page.locator("#boardSave").isVisible(),true);
+  await source.fill("from machine import Pin\nled = Pin(13, Pin.OUT)\nprnit(1)");
+  await page.waitForFunction(()=>/警告 [1-9]/.test(document.querySelector("#checkStatus").textContent));
+  await page.locator("#problems .error-fix").first().click();
+  assert.match(await source.inputValue(),/^print\(1\)$/m);
+  await source.fill("from machine import Pin\nled = Pin(13, Pin.OUT)\n");await source.press("End");
+  await source.pressSequentially("led.");
+  await page.waitForFunction(()=>/toggle/.test(document.querySelector("#suggest").textContent));
+  await page.keyboard.press("Escape");
+  await page.locator('#languages button[data-lang="py"]').click();
+  assert.equal(await page.locator("#boardSave").isHidden(),true);
   const help=page.locator("#shortcutsDialog");
   const beforeHelp=await source.inputValue();
   await page.locator("#shortcutsOpen").click();

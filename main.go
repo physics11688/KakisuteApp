@@ -35,6 +35,7 @@ type request struct {
  Interactive bool `json:"interactive"`
  Input string `json:"input"`
  Quick bool `json:"quick"`
+ Save bool `json:"save"`
 }
 type settings struct{
  Lang string `json:"lang"`
@@ -66,7 +67,7 @@ func decode(w http.ResponseWriter,r *http.Request,v any)error{
 func(a *app) save(q request)(string,error){
  if _,ok:=templates[q.Lang];!ok{return "",fmt.Errorf("未対応言語")}
  dir:=filepath.Join(a.dir,"sources");if e:=os.MkdirAll(dir,0700);e!=nil{return "",e}
- name:="Kakisute_code."+q.Lang;if q.Lang=="java"{name=javaName(q.Code)+".java"}
+ name:="Kakisute_code."+q.Lang;if q.Lang=="java"{name=javaName(q.Code)+".java"};if q.Lang=="uno"{name="Kakisute_arduino.py"}
  path:=filepath.Join(dir,name);return path,os.WriteFile(path,[]byte(q.Code),0600)
 }
 func(a *app) api(w http.ResponseWriter,r *http.Request){
@@ -108,11 +109,12 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   if a.stopping||(a.runContext!=nil&&a.runContext.Err()!=nil){fail(w,fmt.Errorf("Kakisute は終了中です"));return}
   if _,ok:=templates[q.Lang];!ok{fail(w,fmt.Errorf("未対応言語"));return}
   if a.current!=nil{_,done:=a.current.snapshot();if !done{fail(w,fmt.Errorf("実行中です。先に停止してください"));return}}
-  args,e:=splitArgs(q.Args);if e!=nil{fail(w,e);return}
+  var args []string;var e error
+  if q.Lang!="uno"{args,e=splitArgs(q.Args);if e!=nil{fail(w,e);return}}
   code:=q.Code;if q.Line>0{code,e=stepCode(q.Lang,code,q.Line);if e!=nil{fail(w,e);return}}
   if _,e=a.save(q);e!=nil{fail(w,e);return}
   parent:=a.runContext;if parent==nil{parent=context.Background()}
-  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{}};a.current=j
+  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},board:boardRun{port:strings.TrimSpace(q.Args),save:q.Save,interactive:q.Interactive}};a.current=j
   a.jobs.Add(1)
   go func(){defer a.jobs.Done();j.run(ctx,q.Lang,code,args,q.Interactive)}();if a.life!=nil{a.life.notifyJob()};respond(w,true)
  case "/api/stop":if a.current!=nil{a.current.cancel()};respond(w,true)
@@ -137,9 +139,9 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b,_:=assets.ReadFile("web/index.html");w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="completion-python.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-details.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
- if name=="app.js"||name=="completion.js"||name=="history.js"||name=="line-commands.js"||name=="editor-tools.js"||name=="error-help.js"{w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)
+ if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)
 }
 func openBrowser(url string)error{
  var cmd *exec.Cmd

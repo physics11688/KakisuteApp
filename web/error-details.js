@@ -1,0 +1,168 @@
+"use strict";
+// What happened, likely causes in the actual line, and how to fix it.
+// Local rules only; the original message is always shown as well.
+(function(root){
+// [pattern, what happened, steps, correct example]. UnoPython's messages first.
+const board=[
+ [/^unknown name$/,"まだ値が入っていない名前か、つづりの違う名前を使っています。",["名前のつづりと大文字・小文字を確認する","使う行より前で値を入れる","Pin や sleep_ms などは先に import する"],"count = 0\nprint(count)"],
+ [/^unknown module$/,"Arduinoにはないモジュールを import しています。",["使えるのは machine、time、math、network、webserver、requests、socket、bluetooth","random や os など、パソコン用のモジュールは使えない"],"import time"],
+ [/^unknown (?:object |collection )?attribute$|^expected attribute$/,"ドットの後の名前が違うか、その部品にはない命令です。",["ドットまで打ち直し、出てくる候補から選ぶ","変数に思った部品が入っているか確認する"],"led = Pin(13, Pin.OUT)\nled.on()"],
+ [/^only single module import supported$|^unexpected import syntax$|^expected (?:module name|imported name|import alias|from module import name)$/,"import の書き方が正しくないか、Arduinoでは使えない書き方です。",["import は1行に1つずつ書く","from の後にモジュール名、import の後に使う名前を書く"],"from machine import Pin, ADC\nimport time"],
+ [/^expected (?::|\):? after range|: after class|: after except|\): after range|try: and indented block)$/,"行の最後のコロン（:）か、その前の括弧が足りません。",["if、for、while、def、class、else の行は、最後に : を付ける","全角の「：」になっていないか確認する"],"for i in range(3):\n    print(i)"],
+ [/^expected indented (?:block|class body|exception block)$/,"コロン（:）の次の行に、字下げした文がありません。",["次の行の先頭に半角スペースを4個入れる","まだ中身がないときは pass と書く"],"if x > 0:\n    print(x)"],
+ [/^unexpected (?:class )?indentation$/,"行の先頭の空白の数が、前後の行と合っていません。",["同じまとまりの行は、先頭の空白を同じ数にする","if や for の中でない行は、空白なしで始める"],"x = 1\ny = 2"],
+ [/^use spaces for indentation$/,"行の先頭にタブが使われています。",["タブを消して半角スペース4個にする","「整形」ボタンでも直せる"]],
+ [/^expected \)$|^expected , or \)$/,"丸括弧 ( ) が閉じていないか、値の間のカンマ（,）が足りません。",["( と ) の数を数える","値と値の間に , を入れる"],"print(\"温度\", 25)"],
+ [/^expected \]$|^expected , or \]$/,"角括弧 [ ] が閉じていないか、値の間のカンマ（,）が足りません。",["[ と ] の数を数える","値と値の間に , を入れる"],"a = [1, 2, 3]"],
+ [/^expected , or \}$/,"波括弧 { } が閉じていないか、カンマ（,）が足りません。",["{ と } の数を数える","「キー: 値」の間に , を入れる"],"d = {\"a\": 1, \"b\": 2}"],
+ [/^expected =$/,"代入の = が見つかりません。",["名前 = 値 の形で書く"],"x = 10"],
+ [/^expected (?:expression|number|numeric operands|pin number|one argument)$/,"値や式があるはずの場所に、別のものが書かれています。",["= や + の右側に値があるか確認する","文字列と数値を混ぜて計算していないか確認する","全角の数字や記号が混ざっていないか確認する"],"x = 5 + 3"],
+ [/^unterminated literal$/,"文字列の引用符（\" や '）が閉じていません。",["始まりと同じ引用符で閉じる","全角の ” になっていないか確認する"],"print(\"こんにちは\")"],
+ [/escape$/,"文字列の中の \\ の後が正しくありません。",["\\ そのものを書くときは \\\\ と2つ重ねる","使えるのは \\n（改行）、\\t、\\\\、\\\"、\\' など"],"print(\"1行目\\n2行目\")"],
+ [/^unexpected text after /,"1つの文が終わった後に、余分な文字があります。Arduinoでは使えない書き方のこともあります。",["1行に1つの文だけを書く","記号の抜けや、余分な文字がないか確認する","f文字列や print の end= は使えない。カンマで並べて表示する"],"print(\"温度\", t)"],
+ [/^expected for name in iterable:$|^for expects an iterable$|^(?:comprehension expects iterable|expected for name in comprehension|expected comprehension closing bracket)$/,"for の書き方か、くり返す対象が正しくありません。",["for 名前 in 対象: の形で書く","対象は range(…)、リスト、文字列、辞書のどれか"],"for x in [10, 20, 30]:\n    print(x)"],
+ [/^range expects|^range step/,"range に渡す値が正しくありません。",["整数を1〜3個渡す（小数は int() で整数にする）","3つ目の値（増える幅）は0にできない"],"for i in range(0, 10, 2):\n    print(i)"],
+ [/^loop control outside loop$|^break\/continue\/return outside/,"break や continue を、くり返しの外で使っています。",["for や while の中に書く","字下げが浅くなっていないか確認する"],"while True:\n    break"],
+ [/^return outside function$/,"return を関数の外で使っています。",["def の中に字下げして書く"],"def add(a, b):\n    return a + b"],
+ [/^wrong number of function arguments$/,"関数に渡した値の数が、def で決めた数と違います。",["def の行の括弧の中にある名前の数を数える","呼び出す側も同じ数にそろえる"],"def add(a, b):\n    return a + b\nprint(add(1, 2))"],
+ [/^invalid function declaration$|^expected up to 4 parameter names$|^duplicate parameter$/,"def の行の書き方が正しくありません。",["def 名前(引数): の形で書く","引数は4個まで。同じ名前は使えない"],"def blink(times):\n    print(times)"],
+ [/^only top-level (?:def|class) supported$/,"関数やクラスの中、if の中などで def や class を使っています。",["def と class は字下げなしの場所に書く"],"def hello():\n    print(\"hi\")\nhello()"],
+ [/^function (?:is only valid|aliases)|^class\/instance is only valid|^method requires an instance|^attribute assignment requires/,"前に実行したプログラムの関数や部品を使おうとしたか、関数を別の名前に入れようとしています。",["関数やクラスの定義も含めて、プログラム全体を実行し直す"]],
+ [/^object is not callable$/,"関数ではないものに ( ) を付けて呼び出しています。",["関数と同じ名前の変数を作っていないか確認する","掛け算の * を忘れていないか確認する"],"x = 2 * (3 + 4)"],
+ [/^invalid arguments or unsupported call$|^invalid constructor arguments$|^maximum 6 arguments$|^method accepts at most|^invalid collection method arguments$|^invalid pop arguments$|^unsupported collection constructor|^encode\/decode accepts|^str expects|^len expects|^sum expects|^min\/max|^invalid webserver arguments$|^get\(url\)/,"命令に渡した値の数か種類が合っていません。",["命令の名前にマウスを重ね、渡す値の説明を見る","print は6個まで。名前=値 の形では渡せない"],"print(len([1, 2, 3]))"],
+ [/^math (?:function|domain)/,"計算できない値を数学の関数に渡しています。",["数値を1つだけ渡す","sqrt にマイナスの値を渡していないか確認する"],"import math\nprint(math.sqrt(9))"],
+ [/^division by zero$/,"0で割ろうとしています。",["割る数が0になる場合がないか確認する","割る前に if で確かめる"],"if n != 0:\n    print(10 / n)"],
+ [/^invalid numeric string$|^numeric string out of range$/,"数字ではない文字列を数値に変えようとしています。",["int() や float() に渡す文字列を print して確かめる","空の文字列や単位（cm など）が混ざっていないか確認する"],"print(int(\"25\") + 1)"],
+ [/overflow$|out of range$|^nonfinite float$|^invalid exponent$|^leading zero in decimal integer$/,"数値が大きすぎるか、数値の書き方が正しくありません。",["計算の途中の値が大きくなりすぎていないか確認する","07 のように先頭に0を付けず、7 と書く"]],
+ [/^list index out of range$|^index out of range or not indexable$|^index must be integer$/,"リストなどにない番号を指定したか、番号で取り出せないものに [ ] を使っています。",["番号は0から始まる。3個なら 0、1、2","len() で個数を確かめる","番号は整数にする"],"a = [10, 20, 30]\nprint(a[0])"],
+ [/^slice /,"[開始:終了] の使い方が正しくありません。",["番号は整数にする","使えるのはリスト、文字列、bytes だけ"],"print(\"Arduino\"[0:3])"],
+ [/^dictionary key not found$/,"辞書にないキーを取り出そうとしています。",["キーのつづりを確認する","ないかもしれないときは get を使う"],"d = {\"a\": 1}\nprint(d.get(\"b\", 0))"],
+ [/^dictionary changed size|^unhashable dictionary key$/,"辞書の使い方が正しくありません。",["for で回している間に、辞書の項目を増やしたり消したりしない","キーには文字列や数値を使う"]],
+ [/^incomparable operands$|^collection comparison|^membership requires|^bytes membership/,"比べられない種類の値を比べています。",["数値と文字列を比べていないか確認する","必要なら int() や str() で種類をそろえる"],"if int(text) > 10:\n    print(\"大きい\")"],
+ [/^cannot assign to constant$|^object does not support item assignment$/,"変えられないものに値を入れようとしています。",["True や None、文字列の一部には代入できない","別の変数を作って使う"]],
+ [/class|^__init__|^method requires self|^single base/,"クラスの書き方が正しくないか、Arduinoで使える範囲を超えています。",["メソッドの最初の引数は self にする","クラスの中に書けるのは def と pass だけ","クラスは3個まで"],"class Lamp:\n    def __init__(self, pin):\n        self.led = Pin(pin, Pin.OUT)\n    def on(self):\n        self.led.on()"],
+ [/except|finally|^raise |^invalid try/,"try / except の書き方が正しくありません。",["try: の後に except: か finally: を書く","raise はエラー名と説明の文字列で書く"],"try:\n    x = int(text)\nexcept ValueError:\n    print(\"数字ではありません\")"],
+ [/^maximum 96 nonempty lines$|^maximum 255 physical lines$|^source too large$|^line too long|^literal too long$|^Paste rejected/,"プログラムがArduinoに入る大きさを超えています。",["中身のある行は96行、全体は2047バイト、1行は191バイトまで（日本語は1文字3バイト）","同じ処理のくり返しは関数か for にまとめる","長い日本語の文字列を短くする"]],
+ [/^not enough memory for this nesting$|nesting limit$|call depth limit$/,"関数やくり返しの入れ子が深く、メモリが足りません。",["関数から関数を呼ぶ段数を減らす","長い式を、変数を使って2行に分ける","関数が自分自身を呼んでいないか確認する"]],
+ [/^variable table full$|pool full|^function table full$|^string too long$|^bytes limit|^slice too large$/,"変数・文字列・リストなどを入れる場所がいっぱいです。",["使っていない変数やリストを減らす","リストに追加し続けていないか確認する","もう一度「実行」する。直らなければリセットボタンを押す"]],
+ [/^pin must be 0/,"ないピン番号を指定しています。",["D0〜D13は 0〜13、A0〜A5は 14〜19 と書く"],"led = Pin(13, Pin.OUT)"],
+ [/^not a PWM pin$/,"明るさや速さを変えられないピンです。",["3、5、6、9、10、11 のどれかを使う（基板に ~ の印がある）","配線も同じ番号へ差し替える"],"led = PWM(9)"],
+ [/^pin is in use by Servo$/,"そのピンはサーボが使っています。",["別のピンを使うか、先に detach() でサーボを止める"]],
+ [/^ADC requires|^DAC requires|^invalid DAC value$/,"アナログのピン番号か値が正しくありません。",["ADC は 14〜19（A0〜A5）、DAC は 14（A0）だけ","DAC の write は 0〜4095、write_u16 は 0〜65535"],"sensor = ADC(14)\nprint(sensor.read_u16())"],
+ [/^invalid Pin mode$|^only Pin\.PULL_UP/,"Pin の設定が正しくありません。",["2番目は Pin.OUT か Pin.IN","PULL_UP は Pin.IN と一緒に使う"],"button = Pin(2, Pin.IN, Pin.PULL_UP)"],
+ [/^invalid sleep duration$|^invalid ticks/,"待ち時間の値が正しくありません。",["0以上の数値を渡す","sleep は秒、sleep_ms はミリ秒"],"sleep_ms(500)"],
+ [/^KeyboardInterrupt$/,"停止の操作でプログラムを止めました。",["間違いではないので、直す必要はない"]],
+ [/^Wi-Fi connection failed$|^invalid Wi-Fi credentials$|^connect requires active STA_IF$/,"Wi-Fiにつながりませんでした。",["Wi-Fiの名前とパスワードを、大文字・小文字まで確認する","先に active(True) を実行する","5GHz専用のWi-Fiにはつながらない。2.4GHzを使う","Arduinoをルーターに近づける"],"wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect(\"名前\", \"パスワード\")"],
+ [/^AP needs|^start_ap requires|^Wi-Fi AP start failed$/,"アクセスポイントを始められませんでした。",["先に active(True) を実行する","名前は英数字、パスワードは英数字8文字以上にする"],"ap = network.WLAN(network.AP_IF)\nap.active(True)\nap.start_ap(\"MyArduino\", \"password123\")"],
+ [/^connect Wi-Fi or start AP first$|^disable BLE before|^cannot reconfigure Wi-Fi/,"無線を使う順番が正しくありません。",["通信の前に Wi-Fi をつなぐ","Bluetooth と Wi-Fi は同時に使えない。先に ble.active(False)"]],
+ [/^expected http|HTTP|^truncated|^get\(/i,"Webとの通信がうまくいきませんでした。",["URL が http:// か https:// で始まっているか確認する","同じURLをパソコンのブラウザで開けるか試す","Wi-Fiにつながっているか確認する"],"r = requests.get(\"http://example.com/\")\nprint(r.status_code)\nr.close()"],
+ [/web|^register a route|^route\(|^Server\(port\)/,"Webページを公開する設定が正しくありません。",["Server を作り、route で登録してから run を呼ぶ","route には引数のない関数を渡す（6個まで）"],"app = Server(80)\ndef home():\n    return \"<h1>Hello</h1>\"\napp.route(\"/\", home)\napp.run()"],
+ [/socket|^TCP|^UDP|UDP|^accept failed$|^bind requires|^invalid remote address$|\(host, port\)|^expected bytes or str$/,"通信がうまくいきませんでした。",["相手のIPアドレスとポート番号を確認する","使い終わったら close() する（同時に4個まで）","同じWi-Fiにつながっているか確認する"]],
+ [/^NUL |^Expected bytes/i,"文字列にできないデータです。",["bytes のまま使う"]]
+];
+// Kakisute's own messages about the connection.
+const connection=[
+ [/UNO R4 WiFi が見つかりません|が見つかりません。USBの接続/,"パソコンがArduinoを見つけられません。",["USBケーブルを挿し直す。充電専用のケーブルでは通信できない","別のUSB端子に挿す。ハブは使わず直接つなぐ","基板が UNO R4 WiFi か確認する","それでもだめなら、基板のリセットボタンを素早く2回押してから試す"]],
+ [/ボードが複数/,"Arduinoが2台以上つながっています。",["使わない方を抜く","または、上の「ポート」欄に使う方の名前を入れる"]],
+ [/使用中です|開く権限/,"ほかのアプリがArduinoと通信しています。",["Arduino IDE のシリアルモニタを閉じる","ほかの Kakisute の画面で実行中なら停止する","直らなければUSBケーブルを挿し直す"]],
+ [/切れました/,"実行の途中でArduinoとの通信が切れました。",["USBケーブルがゆるんでいないか確認する","モーターやサーボを動かした瞬間に切れるなら、電源不足の可能性が高い。モーターには別の電源を使い、GNDどうしをつなぐ","配線のショート（5V と GND が直接つながっている）がないか確認する"]],
+ [/単体版です|古いか、対応していない|書き込まれているか確認|応答がありません/,"ArduinoにUnoPythonが入っていないか、動いていません。",["基板のリセットボタンを1回押し、3秒待ってからもう一度実行する","UnoPython、またはUnoOSとの統合版を書き込む","直前に別のスケッチを書き込んでいたら、UnoPythonは消えているので書き直す"]],
+ [/Pythonの画面になりません|Pythonを開始できません/,"Arduinoが別の作業をしている途中です。",["シリアル画面でエディタを開いていたら、保存して閉じる","リセットボタンを1回押す（保存していない内容は消える）"]],
+ [/保存できませんでした/,"Arduinoの中に保存できませんでした。",["実行結果に出ている理由を確認する","初めて使う基板では、UnoOSの画面で format YES を実行する（中のファイルは消える）","いらないファイルを消して空きを作る"]]
+];
+// The most frequent mistakes in the languages that run on the PC.
+const general=[
+ [/name '.*' is not defined|未定義の名前/,"",["名前のつづりと大文字・小文字を確認する","使う行より前で値を入れる","文字として使うなら \" で囲む"],"count = 0\nprint(count)"],
+ [/was never closed|EOF in multi-line|unexpected EOF/,"",["指摘された行から、開いた括弧と閉じた括弧の数を数える"],"print(\"合計\", (1 + 2) * 3)"],
+ [/unterminated (?:triple-quoted )?string|EOL while scanning/,"",["文字列の最後に、始まりと同じ引用符を付ける"],"print(\"こんにちは\")"],
+ [/expected ':'/,"",["行の最後に半角の : を付ける"],"if x > 0:\n    print(x)"],
+ [/expected an indented block/,"",["次の行の先頭に半角スペースを4個入れる"],"for i in range(3):\n    print(i)"],
+ [/unexpected indent|unindent does not match|TabError|IndentationError/,"",["同じまとまりの行は、先頭の空白を同じ数にする","「整形」ボタンを試す"]],
+ [/can only concatenate str|unsupported operand type.*'str'|must be str, not/,"",["数値を文字列とつなぐときは str() で変える","計算したいときは int() か float() で数値に変える","input() の結果は文字列なので注意する"],"age = int(input())\nprint(\"来年は\" + str(age + 1))"],
+ [/invalid literal for int|could not convert string to float/,"",["入力に空白や文字、小数点が混ざっていないか確認する","小数なら float() を使う"],"x = float(\"3.5\")"],
+ [/index out of range|IndexOutOfBounds/i,"",["番号は0から始まる。3個なら最後は2","ループの終わりの値を1つ減らす必要がないか確認する"]],
+ [/KeyError/,"",["キーのつづりを確認する","ないかもしれないときは get を使う"],"d.get(\"name\", \"なし\")"],
+ [/No module named|ModuleNotFoundError/,"",["モジュール名のつづりを確認する","標準でないものは、ターミナルで pip install 名前 を実行する"]],
+ [/has no attribute/,"",["ドットの後のつづりを確認する","変数に None や別の種類の値が入っていないか print で確かめる"]],
+ [/division by zero|divide by zero|\/ by zero/i,"",["割る前に、割る数が0でないか if で確かめる"]],
+ [/missing \d+ required positional|takes \d+ positional|too (?:few|many) arguments/,"",["関数を作った行の括弧と、呼び出した行の括弧で、値の数をそろえる"]],
+ [/expected ['‘’"];|';' expected|expected ';'/,"",["指摘された行か、1つ前の行の最後に ; を付ける"],"int x = 5;"],
+ [/undeclared|cannot find symbol|^undefined: /,"",["名前のつづりと大文字・小文字を確認する","使う前に宣言する","宣言した { } の外で使っていないか確認する"],"int count = 0;"],
+ [/implicit declaration of function|call to undeclared function/,"",["関数名のつづりを確認する","printf なら #include <stdio.h> のように、必要なヘッダを先頭に書く"]],
+ [/format (?:specifies|'%)|format .* expects/,"",["int は %d、double は %f、文字列は %s を使う","scanf では変数の前に & を付ける（文字列を除く）"],"printf(\"%d %f\\n\", n, x);"],
+ [/incompatible types|incompatible pointer|possible lossy conversion|mismatched types|cannot use .* as/,"",["代入する側と、される側の型をそろえる","必要なら型を変換する（例: (int)x、int(x)）"]],
+ [/declared and not used/,"",["使わない変数の宣言を消すか、どこかで使う"]],
+ [/imported and not used/,"",["使わない import の行を消す"]],
+ [/uninitialized|might not have been initialized/,"",["宣言するときに最初の値を入れる"],"int sum = 0;"],
+ [/segmentation fault|access violation|0xc0000005|signal: segmentation/i,"",["配列の範囲を超えていないか確認する","scanf の & を忘れていないか確認する","ポインタに値を入れてから使う"]],
+ [/NullPointerException|nil pointer/,"",["new などで値を入れる前に使っていないか確認する"]],
+ [/RecursionError|StackOverflowError/,"",["関数が自分を呼ぶのをやめる条件があるか確認する"]],
+ [/EOFError|NoSuchElementException/,"",["実行してから、下の入力欄に値を入れて「送信」を押す"]],
+ [/cannot find|executable file not found/,"",["使う言語の開発環境をインストールする","インストール後に Kakisute を起動し直す"]]
+];
+// UnoPython's messages are short; matching them elsewhere would mislead.
+function find(message,lang=""){
+ for(const list of lang==="uno"?[board,connection,general]:[general])for(const row of list)if(row[0].test(message))return {what:row[1],steps:row[2],good:row[3]||""};
+ return null;
+}
+// Mistakes that can be seen in the line itself, whatever the message says.
+function lineCauses(lang,text,masked){
+ const found=[],add=(why,to)=>found.push({why,to});
+ const wide=masked.match(/[\uff01-\uff5e\u3000\u201c\u201d\u2018\u2019]/);
+ if(wide){const half=wide[0]==="\u3000"?" ":/[\u201c\u201d]/.test(wide[0])?'"':/[\u2018\u2019]/.test(wide[0])?"'":String.fromCharCode(wide[0].charCodeAt(0)-0xfee0);add("全角の「"+(wide[0]==="\u3000"?"空白":wide[0])+"」が入っています。半角にしましょう。",{from:wide[0],to:half})}
+ if(lang!=="py"&&lang!=="uno")return found;
+ const head=masked.trim();
+ if(/^(?:if|elif|else|for|while|def|class|try|except|finally)\b/.test(head)&&!/:\s*(?:\S.*)?$/.test(head.replace(/\[[^\]]*\]|\{[^}]*\}/g,"")))add("行の最後にコロン（:）がありません。",{append:":"});
+ if(/^(?:if|elif|while)\b[^=!<>]*[^=!<>:]=[^=]/.test(head))add("比べるときは = ではなく == を使います。= は値を入れる記号です。");
+ if(/^else\s+if\b/.test(head))add("Pythonでは else if を elif と書きます。",{from:"else if",to:"elif"});
+ if(/\+\+|--\s*$/.test(head))add("Pythonに ++ や -- はありません。x += 1 と書きます。");
+ for(const [bad,good] of [["&&","and"],["||","or"]])if(head.includes(bad))add("Pythonでは "+bad+" の代わりに "+good+" を使います。",{from:bad,to:good});
+ for(const [bad,good] of [["true","True"],["false","False"],["null","None"]])if(new RegExp("(?<![\\w.])"+bad+"\\b").test(head))add("Pythonでは "+good+" と書きます。",{word:bad,to:good});
+ for(const [open,close] of ["()","[]","{}"]){
+  const a=head.split(open).length,b=head.split(close).length;
+  if(a!==b&&lang==="uno")add((a>b?close:open)+" が足りません（"+open+" が"+(a-1)+"個、"+close+" が"+(b-1)+"個）。");
+ }
+ if(lang==="uno"){
+  if(/(?:^|[^\w])[fF]["']/.test(text)&&/(?:^|[^\w])[fF]\s/.test(masked+" "))add("Arduinoでは f文字列（f\"…\"）は使えません。print(\"値\", x) のようにカンマで並べます。");
+  if(/\w\s*\([^()]*\b\w+\s*=(?!=)/.test(head)&&!/^def\b/.test(head))add("Arduinoでは、end= や key= のような「名前=値」の渡し方は使えません。値だけを順番に渡します。");
+  const banned=head.match(/^(with|global|nonlocal|del|assert|async|match)\b|\b(lambda|yield|await)\b/);
+  if(banned)add("Arduinoでは "+(banned[1]||banned[2])+" は使えません。");
+  if(/\binput\s*\(/.test(head))add("Arduinoでは input() は使えません。ボタンやセンサーで入力します。");
+ }
+ return found;
+}
+function applyLine(code,line,change){
+ const lines=code.split("\n"),old=lines[line-1];if(old===undefined)return null;
+ let next=old;
+ if(change.append)next=old.replace(/\s*(#.*)?$/,(m,c)=>change.append+(c?"  "+c:""));
+ else if(change.word)next=old.replace(new RegExp("(?<![\\w.])"+change.word+"(?!\\w)"),()=>change.to);
+ else next=old.replace(change.from,()=>change.to);
+ if(next===old)return null;
+ lines[line-1]=next;return lines.join("\n");
+}
+// engine is the completion engine; without code only general advice is given.
+function detail({message,line=0,lang="",code=""},engine){
+ const entry=find(String(message||""),lang)||{what:"",steps:[],good:""};
+ const result={what:entry.what,steps:entry.steps,good:entry.good,source:"",causes:[],fix:null};
+ const source=line>0?code.split("\n")[line-1]:undefined;
+ if(source===undefined)return result;
+ result.source=source;
+ const masked=engine?engine.maskLine(lang,code,line):source;
+ const fix=(label,next)=>{if(next&&!result.fix)result.fix={label,code:next}};
+ for(const cause of lineCauses(lang,source,masked)){
+  result.causes.push(cause.why);
+  if(cause.to)fix(cause.to.append?"行の最後に "+cause.to.append+" を付ける":"「"+(cause.to.word||cause.to.from)+"」を「"+cause.to.to+"」に直す",applyLine(code,line,cause.to));
+ }
+ const mistake=engine?.findMistake(lang,code,line,String(message||""));
+ if(mistake?.name){
+  const n=mistake.name;
+  if(mistake.imports){result.causes.push("「"+n+"」を使う前に import が必要です。");fix("import を追加する",mistake.code)}
+  else if(mistake.guess){result.causes.push("「"+n+"」は「"+mistake.guess+"」の打ち間違いかもしれません。");fix("「"+n+"」を「"+mistake.guess+"」に直す",applyLine(code,line,{word:n,to:mistake.guess})??applyLine(code,line,{from:"."+n,to:"."+mistake.guess}))}
+  else if(mistake.choices?.length)result.causes.push("「"+n+"」はありません。使えるのは "+mistake.choices.slice(0,8).join("、")+" です。");
+  else result.causes.push("「"+n+"」という名前が見つかりません。");
+ }
+ return result;
+}
+const api={detail,find,lineCauses,board};
+if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.KakisuteErrorDetails=api;
+})(globalThis);

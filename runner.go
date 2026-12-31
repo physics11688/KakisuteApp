@@ -21,6 +21,7 @@ var templates = map[string]string{
  "go":goTemplate,
  "py":"#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\n\n",
  "c":"#include <stdio.h>\n#include <stdlib.h>\n\nint main(int argc, char *argv[]) {\n    \n    return 0;\n}\n",
+ "uno":boardTemplate,
  "java":"public class Kakisute_code {\n    public static void main(String[] args) {\n        \n    }\n}\n",
 }
 func splitArgs(s string) ([]string,error) {
@@ -66,20 +67,22 @@ func javaName(code string) string {
  m:=publicClassRE.FindStringSubmatch(mask(code));if len(m)>1{return m[1]}
  m=classRE.FindStringSubmatch(mask(code));if len(m)>1{return m[1]};return "Kakisute_code"
 }
+// Modules that only exist on the board.
+var boardImport=regexp.MustCompile(`(?m)^\s*(?:from|import)\s+(?:machine|webserver)\b`)
 func detect(code,name,fallback string) string {
- switch strings.ToLower(filepath.Ext(name)){case ".py":return "py";case ".c",".h":return "c";case ".java":return "java";case ".go":return "go"}
+ switch strings.ToLower(filepath.Ext(name)){case ".py":if fallback=="uno"||boardImport.MatchString(code){return "uno"};return "py";case ".c",".h":return "c";case ".java":return "java";case ".go":return "go"}
  m:=mask(code)
  if regexp.MustCompile(`(?m)^\s*package\s+main\b|\bfunc\s+main\s*\(`).MatchString(m){return "go"}
  if classRE.MatchString(m)||strings.Contains(m,"import java."){return "java"}
  if regexp.MustCompile(`(?m)^\s*#\s*include\b|\bint\s+main\s*\(`).MatchString(m){return "c"}
- if regexp.MustCompile(`(?m)^\s*(?:def\s+\w+|from\s+\w+\s+import\b|import\s+\w+|print\s*\(|#!.*python)`).MatchString(code){return "py"}
+ if regexp.MustCompile(`(?m)^\s*(?:def\s+\w+|from\s+\w+\s+import\b|import\s+\w+|print\s*\(|#!.*python)`).MatchString(code){if fallback=="uno"||boardImport.MatchString(code){return "uno"};return "py"}
  if _,ok:=templates[fallback];ok{return fallback};return "py"
 }
 func stepCode(lang,code string,line int)(string,error){
  lines:=strings.Split(code,"\n")
  if line<1||line>len(lines){return "",errors.New("行番号が範囲外です")}
  prefix:=strings.Join(lines[:line],"\n")
- if lang=="py"{return prefix+"\n",nil}
+ if lang=="py"||lang=="uno"{return prefix+"\n",nil}
  m:=mask(code);loc:=mainRE.FindStringIndex(m)
  if loc==nil{return "",errors.New("main が見つかりません")}
  start:=loc[1];depth:=1;end:=-1
@@ -102,6 +105,7 @@ type job struct{
  done bool
  cancel context.CancelFunc
  input io.WriteCloser
+ board boardRun
 }
 const outputLimit=1<<20
 func(j *job) Write(p []byte)(int,error){
@@ -159,6 +163,7 @@ func pythonCommand() (string,[]string,error) {
 }
 func(j *job) run(ctx context.Context,lang,code string,args []string,interactive bool){
  defer func(){j.cancel();j.mu.Lock();j.done=true;j.mu.Unlock()}()
+ if lang=="uno"{j.finish(ctx,j.runBoard(ctx,code,j.board));return}
  dir,err:=os.MkdirTemp("","kakisute-");if err!=nil{j.log(err.Error());return};defer os.RemoveAll(dir)
  name:="Kakisute_code."+lang;if lang=="java"{name=javaName(code)+".java"}
  path:=filepath.Join(dir,name)
@@ -208,6 +213,9 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
   err=j.command(ctx,dir,"java",append([]string{"-Dfile.encoding=UTF-8","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-Dsun.stdout.encoding=UTF-8","-Dsun.stderr.encoding=UTF-8",path},args...)...)
  default:err=errors.New("未対応言語")
  }
+ j.finish(ctx,err)
+}
+func(j *job) finish(ctx context.Context,err error){
  if ctx.Err()!=nil{j.log("■ 停止しました")}else if err!=nil{
   j.mu.Lock();j.failure=err.Error();j.mu.Unlock()
   j.log("Error: "+err.Error())

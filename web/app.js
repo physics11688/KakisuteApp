@@ -2,6 +2,8 @@
 const $=id=>document.getElementById(id),src=$("source"),out=$("output");
 const token=new URLSearchParams(location.search).get("token");
 const words={go:"break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any comparable true false iota nil len cap append make new copy delete clear close panic recover min max print println".split(" "),py:"and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield print input range len list dict set tuple int float str enumerate zip sorted open sum min max".split(" "),c:"auto break case char const continue default do double else enum extern float for goto if int long register return short signed sizeof static struct switch typedef union unsigned void volatile while printf scanf puts fgets malloc calloc realloc free strlen strcmp strcpy NULL FILE include define".split(" "),java:"abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long native new null package private protected public return short static super switch synchronized this throw throws transient try void volatile while true false String System println Scanner ArrayList Math".split(" ")};
+words.uno="and as break class continue def elif else except False finally for from if import in None not or pass raise return True try while".split(" ");
+const isPython=l=>l==="py"||l==="uno";
 let lang="py",drafts={},templates={},busy=false,composing=false,saving,muted=false,lastOutput="",polling=false,settingsQueue=Promise.resolve();
 async function api(path,body){const options={headers:{"X-Kakisute-Token":token}};if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}const r=await fetch("/api/"+path,options);if(!r.ok){let msg;try{msg=(await r.json()).error}catch{}throw Error(msg||r.statusText)}return r.json()}
 function message(s){$("message").textContent=s}
@@ -11,9 +13,9 @@ function highlight(force=false){
  const text=src.value;
  if(!force&&renderedCode===text&&renderedLang===lang){position();return}
  renderedCode=text;renderedLang=lang;
- const re=lang==="go"?/(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|\x60[\s\S]*?(?:\x60|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g:lang==="py"?/(#[^\n]*|"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g:/(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|#[^\n]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g;
+ const re=lang==="go"?/(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|\x60[\s\S]*?(?:\x60|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g:isPython(lang)?/(#[^\n]*|"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g:/(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|#[^\n]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g;
  let last=0,html="";
- for(const m of text.matchAll(re)){const t=m[0];html+=esc(text.slice(last,m.index));let kind=t.startsWith("//")||t.startsWith("/*")||(lang==="py"&&t.startsWith("#"))?"comment":t.startsWith("#")?"directive":/^[\x60"']/.test(t)?"string":/^\d/.test(t)?"number":words[lang].includes(t)?"keyword":"";
+ for(const m of text.matchAll(re)){const t=m[0];html+=esc(text.slice(last,m.index));let kind=t.startsWith("//")||t.startsWith("/*")||(isPython(lang)&&t.startsWith("#"))?"comment":t.startsWith("#")?"directive":/^[\x60"']/.test(t)?"string":/^\d/.test(t)?"number":words[lang].includes(t)?"keyword":"";
  html+=kind?'<span class="'+kind+'">'+esc(t)+'</span>':esc(t);last=m.index+t.length}
  $("highlight").innerHTML=html+esc(text.slice(last))+"\n";
  const lineCount=text.split("\n").length;
@@ -38,7 +40,16 @@ function switchLang(next,text,kind="command"){
  }
  restoreEditorState(h.current);
  for(const b of document.querySelectorAll("[data-lang]"))b.classList.toggle("active",b.dataset.lang===lang);
- $("interactive").disabled=lang!=="py";highlight();remember();globalThis.KakisuteTools?.schedule();historyButtons();
+ boardControls();highlight();remember();globalThis.KakisuteTools?.schedule();historyButtons();
+}
+// The Arduino tab has its own port field and starts without the interactive mode,
+// so that a program can simply be run again.
+let controls="pc";const controlValues={pc:{args:"",interactive:true},uno:{args:"",interactive:false}};
+function boardControls(){
+ const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
+ if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
+ args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"Arduinoのポート":"コマンドライン引数");
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=next!=="uno";
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -54,15 +65,32 @@ function applyTheme(value){
 }
 function font(){for(const e of [src,$("highlight"),$("numbers")])e.style.fontSize=$("font").value+"px";highlight()}
 function setBusy(v){if(busy===v)return;busy=v;$("run").disabled=v;$("step").disabled=v;$("stop").disabled=!v}
+// The body of an explanation: the line, causes, steps, an example and a fix.
+function errorBody(original,line,language,code){
+ const d=globalThis.KakisuteErrorDetails.detail({message:original,line,lang:language,code},engine),box=document.createElement("div");
+ const add=(tag,text,name="",parent=box)=>{const e=document.createElement(tag);e.textContent=text;if(name)e.className=name;parent.append(e);return e};
+ box.className="error-body";
+ if(d.source.trim())add("code",line+" | "+d.source,"error-line");
+ if(d.causes.length){add("b","見つかった原因");const ul=add("ul","");for(const x of d.causes)add("li",x,"",ul)}
+ if(d.fix){
+  const b=add("button","✎ "+d.fix.label,"error-fix");b.type="button";
+  b.onclick=e=>{e.stopPropagation();if(lang!==language||src.value!==code){message("コードが変わったため、自動では直せません");return}
+   const at=code.split("\n").slice(0,line).join("\n").length+(d.fix.code.length-code.length);replace(d.fix.code,0,code.length,Math.max(0,at));globalThis.KakisuteTools?.schedule();message("直しました（戻す / Ctrl・Cmd + Z で元に戻せます）")};
+ }
+ if(d.steps.length){add("b","直し方");const ol=add("ol","");for(const x of d.steps)add("li",x,"",ol)}
+ if(d.good){add("b","正しい例");add("pre",d.good)}
+ return box;
+}
+let ran={lang:"",code:""};
 let lastHelpKey="";
 function renderRunHelp(stderr="",failure=""){
  const key=stderr+"\u0000"+failure;if(key===lastHelpKey)return;lastHelpKey=key;
- const panel=$("runHelp"),body=$("runHelpBody"),hints=globalThis.KakisuteErrorHelp.runtimeHints(stderr,failure);
+ const panel=$("runHelp"),body=$("runHelpBody"),hints=globalThis.KakisuteErrorHelp.runtimeHints(stderr,failure,ran.lang);
  panel.hidden=!hints.length;body.replaceChildren();
  for(const h of hints){
   const item=document.createElement("article"),jp=document.createElement("div"),en=document.createElement("small");
   jp.className=h.severity;jp.textContent=(h.severity==="warning"?"警告":"エラー")+(h.line?"（"+h.line+"行目）":"")+"： "+h.jp;
-  en.textContent="原文: "+h.original;item.append(jp,en);body.append(item)
+  en.textContent="原文: "+h.original;item.append(jp,errorBody(h.original,h.line,ran.lang,ran.code),en);body.append(item)
  }
 }
 let pollTimer=null,runRequest=false,runEpoch=0,pollAgain=false;
@@ -89,7 +117,7 @@ async function poll(){
   else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
  }
 }
-async function run(step=false){hideCompletion();hint.hidden=true;if(busy)return;runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,code:src.value,args:$("args").value,line:step?line:0,interactive:lang==="py"&&$("interactive").checked});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -99,7 +127,7 @@ async function readSource(file){
 }
 async function loadFile(file){try{await load(await readSource(file),file.name)}catch(e){message("ファイルの文字コードを判定できません: "+e.message)}}
 async function load(text,name=""){try{const next=await api("detect",{code:text,name,lang});switchLang(next,text)}catch(e){message(e.message)}}
-function printSnippet(){return trackEdit(()=>{const t={py:"print()",c:'printf("\\n");',java:"System.out.println();",go:"fmt.Println()"}[lang];replace(t,src.selectionStart,src.selectionEnd,t.indexOf("(")+1);if(lang==="go")addGoImport("fmt")})}
+function printSnippet(){return trackEdit(()=>{const t={py:"print()",uno:"print()",c:'printf("\\n");',java:"System.out.println();",go:"fmt.Println()"}[lang];replace(t,src.selectionStart,src.selectionEnd,t.indexOf("(")+1);if(lang==="go")addGoImport("fmt")})}
 const engine=globalThis.KakisuteCompletion;
 const popup=$("suggest"),hint=$("signature");
 let completion=null,selected=0,suggestionTimer,accepting=false,signatureCache=null,completionSnapshot=null;
@@ -155,6 +183,16 @@ function acceptCompletion(index=selected){
  return trackEdit(()=>{
  const {start,end,rows}=completion,row=rows[index];
  if(!row)return;
+ if(isPython(lang)||row.insert!==undefined){
+  const edit=engine.acceptEdit(lang,src.value,start,end,row);
+  hideCompletion();accepting=true;
+  try{replace(edit.text,0,src.value.length,edit.start);src.setSelectionRange(edit.start,edit.end)}finally{accepting=false}
+  if(edit.added.length)message("追加: import "+edit.added.join(", "));
+  position();updateSignature();
+  // Continue with the module's names or the argument's values.
+  if(edit.start===edit.end)complete(false);
+  return;
+ }
  const existing=src.value.slice(end).match(/^\s*\(/);
  let text=row.name,caret=text.length;
  if(row.call&&!existing){text+="()";caret++}
@@ -185,7 +223,7 @@ function complete(force=true){
  completionSnapshot={code:src.value,lang,caret:src.selectionStart};
  for(const [i,row] of completion.rows.entries()){
   const button=document.createElement("button"),name=document.createElement("span"),meta=document.createElement("span");
-  button.type="button";button.setAttribute("role","option");button.tabIndex=-1;name.textContent=row.name+(row.call?"()":"");
+  button.type="button";button.setAttribute("role","option");button.tabIndex=-1;name.textContent=row.label||row.name+(row.call?"()":"");
   meta.className="detail";meta.textContent=row.detail||row.kind;button.append(name,meta);
   if(row.description){const desc=document.createElement("span");desc.className="desc";desc.textContent=row.description;button.append(desc)}
   button.addEventListener("mousedown",e=>e.preventDefault());button.addEventListener("click",()=>acceptCompletion(i));button.addEventListener("mouseenter",()=>{selected=i;for(const [n,el] of Array.from(popup.children).entries())el.setAttribute("aria-selected",String(n===i))});popup.append(button);
@@ -207,12 +245,13 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
  if(pair){
   e.preventDefault();hideCompletion();
   if(pair.move!==undefined){src.setSelectionRange(pair.move,pair.move);position();updateSignature();return}
+  setTimeout(()=>{if(isPython(lang)&&e.key==="("&&document.activeElement===src)scheduleCompletion()},0);
   trackEdit(()=>{replace(pair.text,pair.start,pair.end,pair.caret);if(pair.selection)src.setSelectionRange(pair.start+pair.selection[0],pair.start+pair.selection[1],src.selectionDirection)});
   position();updateSignature();return
  }
  if(e.key==="Backspace"&&a===b&&a>0&&/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a);}
 });
-$("run").onclick=()=>run();$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("open").onclick=()=>$("file").click();$("file").onchange=async()=>{const f=$("file").files[0];if(f){await loadFile(f);$("file").value=""}};
+$("run").onclick=()=>run();$("boardSave").onclick=()=>run(false,true);$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("open").onclick=()=>$("file").click();$("file").onchange=async()=>{const f=$("file").files[0];if(f){await loadFile(f);$("file").value=""}};
 document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)await loadFile(f)});
 $("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
 $("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};

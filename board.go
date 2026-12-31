@@ -1,0 +1,518 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"go.bug.st/serial"
+)
+
+// Run code on an Arduino UNO R4 WiFi over USB. Works with UnoPython alone and
+// with the combined UnoOS firmware; both take programs through :paste.
+
+const boardTemplate = "from machine import Pin\nfrom time import sleep_ms\n\nled = Pin(13, Pin.OUT)\nfor i in range(3):\n    led.on()\n    sleep_ms(300)\n    led.off()\n    sleep_ms(300)\nprint(\"完了\")\n"
+
+type boardPort interface {
+	io.ReadWriteCloser
+	SetReadTimeout(time.Duration) error
+}
+
+// Replaced in tests.
+var openBoardPort = func(name string) (boardPort, error) {
+	return serial.Open(name, &serial.Mode{BaudRate: 115200})
+}
+
+func chooseBoard(name string, found []string) (string, error) {
+	if name != "" {
+		return name, nil
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return "", errors.New("Arduino UNO R4 WiFi が見つかりません。USBケーブル（データ通信対応）を確認してください")
+	}
+	return "", fmt.Errorf("ボードが複数あります。上のポート欄に使うものを入力してください: %s", strings.Join(found, ", "))
+}
+
+func openError(name string, err error) error {
+	var p *serial.PortError
+	if errors.As(err, &p) {
+		switch p.Code() {
+		case serial.PortBusy:
+			return fmt.Errorf("%s は使用中です。Arduino IDEのシリアルモニタなど、ほかのアプリを閉じてください", name)
+		case serial.PortNotFound:
+			return fmt.Errorf("%s が見つかりません。USBの接続とポート名を確認してください", name)
+		case serial.PermissionDenied:
+			return fmt.Errorf("%s を開く権限がないか、ほかのアプリが使用中です（Linuxではユーザーを dialout グループに追加します）", name)
+		}
+	}
+	return fmt.Errorf("%s を開けません: %w", name, err)
+}
+
+// The same limits as UnoPython 0.12, reported before anything is sent.
+func boardDiagnostics(code string) []diagnostic {
+	d := []diagnostic{}
+	add := func(line int, message string) {
+		if len(d) < 100 {
+			d = append(d, diagnostic{Line: line, Column: 1, Severity: "error", Message: message, Unit: "rune"})
+		}
+	}
+	lines, err := boardLines(code)
+	if err != nil {
+		add(1, err.Error())
+		return d
+	}
+	active, size := 0, 0
+	for i, line := range lines {
+		size += len(line) + 1
+		text := strings.Trim(line, " \t")
+		if text != "" && text[0] != '#' {
+			active++
+			if active == 97 {
+				add(i+1, "Arduinoで実行できるのは96行までです（空行とコメントを除く）")
+			}
+		}
+		if len(line) > 191 {
+			add(i+1, "1行が長すぎます（191バイトまで。日本語は1文字3バイト）")
+		}
+		if strings.HasPrefix(strings.TrimLeft(line, " "), "\t") {
+			add(i+1, "字下げにはタブではなく半角スペースを使ってください")
+		}
+		if strings.HasPrefix(line, ":") {
+			add(i+1, "行の先頭に : は書けません")
+		}
+		if size > 2047 && size-len(line)-1 <= 2047 {
+			add(i+1, "プログラムが大きすぎます（全体で2047バイトまで。日本語は1文字3バイト）")
+		}
+	}
+	if len(lines) > 255 {
+		add(256, "全体で255行までです")
+	}
+	return d
+}
+
+func boardLines(code string) ([]string, error) {
+	if !utf8.ValidString(code) {
+		return nil, errors.New("文字コードが正しくありません")
+	}
+	code = strings.TrimPrefix(code, "\ufeff")
+	code = strings.ReplaceAll(strings.ReplaceAll(code, "\r\n", "\n"), "\r", "\n")
+	for _, r := range code {
+		if r < 32 && r != '\n' && r != '\t' || r == 127 {
+			return nil, errors.New("使えない制御文字が含まれています")
+		}
+	}
+	return strings.Split(strings.TrimRight(code, "\n"), "\n"), nil
+}
+
+type board struct {
+	port   boardPort
+	chunks chan []byte
+	quit   chan struct{}
+	unoos  bool
+}
+
+var errBoardLost = errors.New("ボードとの接続が切れました。USBケーブルを確認してください")
+var errBoardTimeout = errors.New("ボードから応答がありません")
+
+func newBoard(port boardPort) (*board, error) {
+	if err := port.SetReadTimeout(100 * time.Millisecond); err != nil {
+		return nil, err
+	}
+	b := &board{port: port, chunks: make(chan []byte, 64), quit: make(chan struct{})}
+	go func() {
+		defer close(b.chunks)
+		buffer := make([]byte, 4096)
+		for {
+			n, err := port.Read(buffer)
+			if n > 0 {
+				select {
+				case b.chunks <- append([]byte(nil), buffer[:n]...):
+				case <-b.quit:
+					return
+				}
+			}
+			select {
+			case <-b.quit:
+				return
+			default:
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return b, nil
+}
+
+func (b *board) close() { close(b.quit); b.port.Close() }
+
+func (b *board) write(s string) error {
+	if _, err := io.WriteString(b.port, s); err != nil {
+		return errBoardLost
+	}
+	return nil
+}
+
+// Next bytes, or nothing after the timeout.
+func (b *board) read(ctx context.Context, timeout time.Duration) ([]byte, error) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case p, ok := <-b.chunks:
+		if !ok {
+			return nil, errBoardLost
+		}
+		return p, nil
+	case <-timer.C:
+		return nil, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// Everything up to a pause in the output.
+func (b *board) untilQuiet(ctx context.Context, first time.Duration) (string, error) {
+	var text []byte
+	wait, end := first, time.Now().Add(2*time.Second)
+	for time.Now().Before(end) {
+		p, err := b.read(ctx, wait)
+		if err != nil {
+			return string(text), err
+		}
+		if p == nil {
+			break
+		}
+		text = append(text, p...)
+		wait = 120 * time.Millisecond
+	}
+	return string(text), nil
+}
+
+func (b *board) expect(ctx context.Context, timeout time.Duration, endings ...string) (string, error) {
+	var text []byte
+	end := time.Now().Add(timeout)
+	for {
+		for _, e := range endings {
+			if strings.HasSuffix(string(text), e) {
+				return string(text), nil
+			}
+		}
+		left := time.Until(end)
+		if left <= 0 {
+			return string(text), errBoardTimeout
+		}
+		p, err := b.read(ctx, left)
+		if err != nil {
+			return string(text), err
+		}
+		text = append(text, p...)
+	}
+}
+
+func atShell(s string) bool { return strings.HasSuffix(s, "# ") || strings.HasSuffix(s, " > ") }
+
+var boardVersion = regexp.MustCompile(`UnoPython (\d+)\.(\d+)`)
+
+// Stop whatever runs and reach the Python prompt, also while the board starts up.
+func (b *board) connect(ctx context.Context) error {
+	ready, answered := false, false
+	for end := time.Now().Add(8 * time.Second); !ready; {
+		if time.Now().After(end) {
+			if answered {
+				return errors.New("ボードがPythonの画面になりません。ボード側でエディタなどを開いている場合は、保存して閉じてください")
+			}
+			return errors.New("ボードから応答がありません。UnoPythonまたはUnoOSが書き込まれているか確認してください")
+		}
+		if err := b.write("\x03"); err != nil {
+			return err
+		}
+		text, err := b.untilQuiet(ctx, 500*time.Millisecond)
+		if err != nil {
+			return err
+		}
+		answered = answered || text != ""
+		// The UnoOS shell confirms Ctrl+C. Its editors do not, and must never get a
+		// command typed into the user's text.
+		if atShell(text) && strings.Contains(text, "^C") {
+			if err = b.write("python\n"); err != nil {
+				return err
+			}
+			if text, err = b.untilQuiet(ctx, 3*time.Second); err != nil {
+				return err
+			}
+			if strings.Contains(text, "not installed") {
+				return errors.New("このボードはUnoOS単体版です。Pythonを使うには、UnoPythonとの統合版を書き込んでください")
+			}
+			if atShell(text) {
+				return fmt.Errorf("ボードのPythonを開始できません: %s", strings.TrimSpace(strings.ReplaceAll(text, "\r", "")))
+			}
+		}
+		ready = strings.HasSuffix(text, ">>> ")
+	}
+	if err := b.write(":help\n"); err != nil {
+		return err
+	}
+	text, err := b.expect(ctx, 3*time.Second, "\n>>> ")
+	if err != nil {
+		return err
+	}
+	b.unoos = strings.Contains(text, "UnoOS Python 1 |")
+	if !b.unoos {
+		var major, minor int
+		if m := boardVersion.FindStringSubmatch(text); m != nil {
+			fmt.Sscan(m[1], &major)
+			fmt.Sscan(m[2], &minor)
+		}
+		if major == 0 && minor < 12 {
+			return errors.New("ボードのUnoPythonが古いか、対応していない版です。v0.12以降を書き込んでください")
+		}
+	}
+	return nil
+}
+
+// Send a program, finish it with the command and pass on what the board prints.
+func (b *board) transfer(ctx context.Context, lines []string, command string, out io.Writer) (string, error) {
+	if err := b.write(":paste\n"); err != nil {
+		return "", err
+	}
+	if _, err := b.expect(ctx, 5*time.Second, "... "); err != nil {
+		return "", err
+	}
+	for _, line := range lines {
+		if err := b.write(line + "\n"); err != nil {
+			return "", err
+		}
+		// Waiting for each line keeps the board's small input buffer from overflowing.
+		text, err := b.expect(ctx, 5*time.Second, "... ")
+		if err != nil {
+			return "", err
+		}
+		if strings.Contains(text, "too l") {
+			return "", errors.New("プログラムが大きすぎるか、長すぎる行があります")
+		}
+	}
+	// A fresh token cannot be confused with the program's own output.
+	random := make([]byte, 4)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(random)
+	if err := b.write(command + " " + token + "\n"); err != nil {
+		return "", err
+	}
+	marker := "[RESULT " + token + " "
+	pending := ""
+	for {
+		p, err := b.read(ctx, time.Hour)
+		if err != nil {
+			io.WriteString(out, pending)
+			return "", err
+		}
+		pending += strings.ReplaceAll(string(p), "\r", "")
+		if at := strings.Index(pending, marker); at >= 0 {
+			io.WriteString(out, pending[:at])
+			pending = pending[at:]
+			if !strings.HasSuffix(pending, "\n>>> ") {
+				text, err := b.expect(ctx, 5*time.Second, "\n>>> ")
+				if err != nil {
+					return "", err
+				}
+				pending += text
+			}
+			status, _, _ := strings.Cut(pending[len(marker):], "]")
+			return status, nil
+		}
+		keep := 0 // the start of a marker may be at the end
+		for n := min(len(marker)-1, len(pending)); n > 0 && keep == 0; n-- {
+			if strings.HasSuffix(pending, marker[:n]) {
+				keep = n
+			}
+		}
+		io.WriteString(out, pending[:len(pending)-keep])
+		pending = pending[len(pending)-keep:]
+	}
+}
+
+// Stop the program and return an UnoOS board to its shell.
+func (b *board) leave(interrupted bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if interrupted {
+		if b.write("\x03") != nil {
+			return
+		}
+		b.untilQuiet(ctx, time.Second)
+	}
+	if b.unoos {
+		if b.write(":quit\n") == nil {
+			b.untilQuiet(ctx, 500*time.Millisecond)
+		}
+	}
+}
+
+// The console's input line while Python on the board waits for commands.
+type boardInput struct {
+	b    *board
+	echo io.Writer
+	end  func()
+}
+
+func (i *boardInput) Write(p []byte) (int, error) {
+	line := strings.TrimSpace(string(p))
+	if line == "exit()" || line == ":quit" {
+		i.end()
+		return len(p), nil
+	}
+	if !i.b.unoos { // UnoOS echoes by itself
+		i.echo.Write(p)
+	}
+	return len(p), i.b.write(strings.TrimRight(string(p), "\r\n") + "\n")
+}
+func (i *boardInput) Close() error { return nil }
+
+type boardRun struct {
+	port        string
+	save        bool
+	interactive bool
+}
+
+// Keeps the end of the output, where the board reports an error.
+type tailWriter struct {
+	dst  io.Writer
+	tail string
+}
+
+func (t *tailWriter) Write(p []byte) (int, error) {
+	t.tail += string(p)
+	if len(t.tail) > 1024 {
+		t.tail = t.tail[len(t.tail)-1024:]
+	}
+	return t.dst.Write(p)
+}
+
+var boardErrorLine = regexp.MustCompile(`(?m)^(?:Python error \(line (\d+)\)|Error at line (\d+)): (.*)$`)
+
+func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
+	if d := boardDiagnostics(code); len(d) > 0 {
+		j.errorLog.log(fmt.Sprintf("main.py:%d: error: %s", d[0].Line, d[0].Message))
+		return fmt.Errorf("%d行目: %s", d[0].Line, d[0].Message)
+	}
+	lines, err := boardLines(code)
+	if err != nil {
+		return err
+	}
+	var found []string
+	if o.port == "" {
+		if found, err = findBoards(); err != nil {
+			return err
+		}
+	}
+	name, err := chooseBoard(o.port, found)
+	if err != nil {
+		return err
+	}
+	j.log("▶ Arduino (" + name + ")")
+	port, err := openBoardPort(name)
+	if err != nil {
+		return openError(name, err)
+	}
+	b, err := newBoard(port)
+	if err != nil {
+		port.Close()
+		return openError(name, err)
+	}
+	defer b.close()
+	if err = b.connect(ctx); err != nil {
+		return err
+	}
+	decoder := &outputDecoder{dst: j}
+	out := &tailWriter{dst: decoder}
+	finished := false
+	defer func() { decoder.Flush(); b.leave(!finished) }()
+	if o.save {
+		finished, err = b.save(ctx, lines, out)
+		if err == nil {
+			j.log("ボードに main.py として保存しました。次に電源を入れると自動で動きます。")
+		}
+		return err
+	}
+	status, err := b.transfer(ctx, lines, ":end", out)
+	if err != nil {
+		return err
+	}
+	finished = true
+	decoder.Flush()
+	if status != "OK" {
+		if m := boardErrorLine.FindAllStringSubmatch(out.tail, -1); m != nil {
+			last := m[len(m)-1]
+			j.errorLog.log(fmt.Sprintf("main.py:%s%s: error: %s", last[1], last[2], last[3]))
+		}
+		if !o.interactive {
+			return errors.New("プログラムがエラーで止まりました")
+		}
+	}
+	if o.interactive {
+		return j.boardConsole(ctx, b, decoder)
+	}
+	return nil
+}
+
+func (b *board) save(ctx context.Context, lines []string, out io.Writer) (bool, error) {
+	command, want := ":save", "SAVED"
+	if !b.unoos {
+		command, want = ":store", "STORED"
+	}
+	status, err := b.transfer(ctx, lines, command, out)
+	if err != nil {
+		return false, err
+	}
+	if status != want {
+		return true, errors.New("ボードに保存できませんでした")
+	}
+	if !b.unoos {
+		if err = b.write(":save\n"); err != nil {
+			return false, err
+		}
+		text, err := b.expect(ctx, 20*time.Second, "\n>>> ")
+		if err != nil {
+			return false, err
+		}
+		if !strings.Contains(text, "Saved main.py") {
+			return true, errors.New("ボードに保存できませんでした")
+		}
+	}
+	return true, nil
+}
+
+func (j *job) boardConsole(ctx context.Context, b *board, out io.Writer) error {
+	ctx2, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var once sync.Once
+	io.WriteString(out, ">>> ")
+	j.mu.Lock()
+	j.input = &boardInput{b: b, echo: j, end: func() { once.Do(cancel) }}
+	j.mu.Unlock()
+	defer func() { j.mu.Lock(); j.input = nil; j.mu.Unlock() }()
+	for {
+		p, err := b.read(ctx2, time.Hour)
+		if err != nil {
+			if ctx.Err() == nil && ctx2.Err() != nil {
+				j.log("")
+				return nil
+			}
+			return err
+		}
+		out.Write([]byte(strings.ReplaceAll(string(p), "\r", "")))
+	}
+}

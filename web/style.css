@@ -174,3 +174,11 @@ html[data-theme="ocean"]{
 .shortcut-body dd{margin:0;text-align:right}
 .shortcut-body kbd{display:inline-block;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--control);border:1px solid var(--border);border-radius:5px;padding:3px 7px;white-space:normal}
 .shortcut-body .shortcut-note:last-child{margin-top:16px}
+
+.error-body{color:var(--fg);padding:2px 8px 4px;font-size:13px}
+.error-body b{display:block;margin-top:5px}
+.error-body ul,.error-body ol{margin:2px 0;padding-left:22px}
+.error-body pre,.error-line{display:block;margin:4px 0;padding:6px 9px;border-radius:6px;background:var(--editor);font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.error-line{border-left:3px solid var(--error)}
+.error-body .error-fix{margin:6px 0 2px;width:auto;display:inline-block;border:1px solid var(--accent-border);background:var(--accent);color:#fff}
+#problems{max-height:300px}#runHelp{max-height:60%}
