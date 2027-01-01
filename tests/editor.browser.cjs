@@ -276,8 +276,8 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   for(const theme of ["blackboard","paper"]){await page.locator("#theme").selectOption(theme);assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),theme)}
   const write=async code=>{await source.focus();await source.press("Control+a");await page.keyboard.insertText(code);await source.press("Escape")};
   // Variables, step by step.
-  await page.locator('[data-lang="java"]').click();assert.equal(await page.locator("#trace").isHidden(),true);
-  for(const [lang,code] of [["py","a = 1\na = a + 4\nprint(a)\n"],["c","#include <stdio.h>\nint main(void){\nint a = 1;\na = a + 4;\nprintf(\"%d\\n\", a);\nreturn 0;\n}\n"]]){
+  for(const lang of ["java","uno"]){await page.locator('[data-lang="'+lang+'"]').click();assert.equal(await page.locator("#trace").isVisible(),true)}
+  for(const [lang,code] of [["go","package main\n\nimport \"fmt\"\n\nfunc main() {\n\ta := 1\n\ta = a + 4\n\tfmt.Println(a)\n}\n"],["py","a = 1\na = a + 4\nprint(a)\n"],["c","#include <stdio.h>\nint main(void){\nint a = 1;\na = a + 4;\nprintf(\"%d\\n\", a);\nreturn 0;\n}\n"]]){
    await page.locator('[data-lang="'+lang+'"]').click();await write(code);
    await page.locator("#trace").click();const panel=page.locator("#variables");await panel.waitFor();
    while(!await panel.locator("tr.changed").count())await page.locator("#stepNext").click();

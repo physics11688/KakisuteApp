@@ -149,7 +149,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   code:=q.Code;if q.Line>0{if q.Lang=="c"&&!mainRE.MatchString(mask(code))&&cEngine(q.Engine)=="pycc"{code,e=stepCode("py",code,q.Line)}else{code,e=stepCode(q.Lang,code,q.Line)};if e!=nil{fail(w,e);return}}
   if _,e=a.save(q);e!=nil{fail(w,e);return}
   parent:=a.runContext;if parent==nil{parent=context.Background()}
-  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},engine:q.Engine,files:q.Files,tracing:q.Trace&&(q.Lang=="py"||q.Lang=="c"),board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
+  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},engine:q.Engine,files:q.Files,tracing:q.Trace&&!q.Save,board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
   a.jobs.Add(1)
   go func(){defer a.jobs.Done();j.run(ctx,q.Lang,code,args,q.Interactive)}();if a.life!=nil{a.life.notifyJob()};respond(w,true)
  case "/api/stop":if a.current!=nil{a.current.cancel()};respond(w,true)

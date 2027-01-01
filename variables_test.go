@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -62,6 +63,50 @@ func TestVariablesOfPythonAndC(t *testing.T) {
 		if returned != "3" || printed != "合計 3\n" {
 			t.Fatalf("%s: returned %q printed %q", lang, returned, printed)
 		}
+	}
+}
+
+func frames(s step) string { b, _ := json.Marshal(s.Frames); return string(b) }
+
+func TestVariablesOfJava(t *testing.T) {
+	out, err := exec.Command("java", "--version").Output() // Java 8 does not know --version
+	if err != nil || len(out) == 0 {
+		t.Skip("java is not installed")
+	}
+	code := `import java.util.*;
+
+public class Main {
+    static int add(int a, int b) {
+        int c = a + b;
+        return c;
+    }
+
+    public static void main(String[] args) {
+        List<Integer> list = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            list.add(add(i, 1));
+        }
+        System.out.println("合計 " + list);
+        int[] few = new int[1];
+        few[1] = 3;
+    }
+}
+`
+	text, steps := record(t, "java", code, 60*time.Second)
+	if len(steps) < 3 {
+		t.Fatal(text, steps)
+	}
+	last := steps[len(steps)-1]
+	values, printed := "", ""
+	for _, s := range steps {
+		values += s.Value
+		printed += s.Out
+	}
+	if last.Kind != "error" || last.Line != 16 || !strings.Contains(frames(last), `["list","[1, 2]",`) || !strings.Contains(frames(last), `["few","{0}","int[]"]`) || values != "12" || strings.TrimSpace(printed) != "合計 [1, 2]" || !strings.Contains(text, "ArrayIndexOutOfBounds") {
+		t.Fatalf("%s %+v", text, steps)
+	}
+	if text, steps = record(t, "java", "public class Main {\n  public static void main(String[] a) {\n    int x = \"a\";\n  }\n}\n", 60*time.Second); len(steps) != 0 || !strings.Contains(text, "Main.java:3: error") {
+		t.Fatal(text, steps)
 	}
 }
 

@@ -13,7 +13,7 @@ function sentence(step){
  const line=step.line+"行目",called=step.frames.at(-1)?.[0]||"",next=step.next?"　次は"+step.next+"行目です。":"";
  switch(step.kind){
   case "start":return "これから始めます。最初は"+step.next+"行目です。";
-  case "call":return line+"で "+called+" を呼びました。"+next;
+  case "call":return (step.line?line+"で ":"")+called+" を呼びました。"+next;
   case "return":return called+" が終わり"+(step.value===undefined?"ました。":"、"+step.value+" を返しました。")+"（"+line+"）";
   case "error":return line+"でエラーが起きました。下の変数は、そのときの中身です。";
   case "end":return line+"を実行して、最後まで終わりました。";

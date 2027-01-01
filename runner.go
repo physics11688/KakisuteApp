@@ -222,9 +222,11 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
     line:=fmt.Sprintf("%s:%d:%d: warning: %s",name,d.Line,d.Column,d.Message)
     j.log(line);if j.errorLog!=nil{j.errorLog.log(line)}
    }
+   if j.tracing{err=j.traceGo(ctx,dir,name,code,args);break}
    err=j.command(ctx,dir,exe,args...)
   }
  case "java":
+  if j.tracing{err=j.traceJava(ctx,dir,path,args);break}
   err=j.command(ctx,dir,"java",append([]string{"-Dfile.encoding=UTF-8","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-Dsun.stdout.encoding=UTF-8","-Dsun.stderr.encoding=UTF-8",path},args...)...)
  default:err=errors.New("未対応言語")
  }

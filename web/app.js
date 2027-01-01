@@ -136,7 +136,7 @@ function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
  args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"ボードのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";$("interactiveChoice").hidden=!isPython(lang);$("trace").hidden=lang!=="py"&&lang!=="c";globalThis.KakisuteGuideLinks?.follow();globalThis.KakisuteTabBar?.paint();globalThis.KakisuteVariables?.refresh();if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";$("interactiveChoice").hidden=!isPython(lang);globalThis.KakisuteGuideLinks?.follow();globalThis.KakisuteTabBar?.paint();globalThis.KakisuteVariables?.refresh();if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -200,7 +200,7 @@ async function poll(){
    muted=false;lastOutput=output;
   }
   if(!muted)renderRunHelp(s.stderr,s.failure,s.diagnostics);
-  if(s.done&&ran.trace){ran.trace=false;if(!globalThis.KakisuteVariables.show(s.steps,ran)&&!s.stderr&&!s.failure)message("変数の記録がありません")}
+  if(s.done&&ran.trace){ran.trace=false;if($("message").textContent===stopHint)message("");if(!globalThis.KakisuteVariables.show(s.steps,ran)&&!s.stderr&&!s.failure)message("変数の記録がありません")}
   setBusy(!s.done);
  }catch(e){message(e.message)}
  finally{
@@ -209,7 +209,9 @@ async function poll(){
   else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
  }
 }
-async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+// Programs for a board mostly never end.
+const stopHint="見たいところまで動いたら ■ 停止 を押してください。そこまでの変数の動きが見られます";
+async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -326,7 +328,7 @@ function complete(force=true){
   button.type="button";button.setAttribute("role","option");button.tabIndex=-1;name.textContent=row.label||row.name+(row.call?"()":"");
   meta.className="detail";meta.textContent=row.detail||row.kind;button.append(name,meta);
   if(row.description){const desc=document.createElement("span");desc.className="desc";desc.textContent=row.description;button.append(desc)}
-  button.addEventListener("mousedown",e=>e.preventDefault());button.addEventListener("click",()=>acceptCompletion(i));button.addEventListener("mouseenter",()=>{selected=i;for(const [n,el] of Array.from(popup.children).entries())el.setAttribute("aria-selected",String(n===i))});popup.append(button);
+  button.addEventListener("mousedown",e=>e.preventDefault());button.addEventListener("click",()=>acceptCompletion(i));button.addEventListener("mousemove",e=>{/* A list that opens under a still pointer chooses nothing. */if(!e.movementX&&!e.movementY||selected===i)return;selected=i;for(const [n,el] of Array.from(popup.children).entries())el.setAttribute("aria-selected",String(n===i))});popup.append(button);
  }
  popup.hidden=false;popup.scrollTop=0;choose(0);placePopups();updateSignature();
 }
