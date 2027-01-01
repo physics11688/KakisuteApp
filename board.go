@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -496,6 +497,26 @@ func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
 		}
 		return errors.New("つながっているのは Arduino UNO です。上の「ボード」を選び直してください")
 	}
+	var record *boardRecorder
+	if j.tracing {
+		fits := func(l []string) bool { return b.kind != "" || fitsShort(l) || b.long }
+		// Notes where a condition does not hold are left out when there is no room.
+		for _, full := range []bool{true, false} {
+			if record, err = recordBoard(code, b.kind != "", full); err != nil {
+				b.leave(false)
+				return err
+			}
+			if d := model.diagnostics(strings.Join(record.lines, "\n")); len(d) == 0 && fits(record.lines) {
+				break
+			}
+			record = nil
+		}
+		if record == nil {
+			b.leave(false)
+			return errors.New("プログラムが大きいので、変数の記録を足すとボードに入りきりません。短くするか、「実行」で動かしてください")
+		}
+		lines = record.lines
+	}
 	if b.kind == "" && !b.long && !fitsShort(lines) {
 		b.leave(false)
 		return errors.New("このArduinoに入っている版で動くのは、中身のある行が96行、全体で2047バイトまでです。「書き込み・Wi-Fi」から新しいUnoOSを書き込むと、500行まで動かせます")
@@ -511,7 +532,23 @@ func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
 		}
 		return err
 	}
-	status, err := b.transfer(ctx, lines, ":end", out)
+	var to io.Writer = out
+	if record != nil {
+		record.dst = out
+		to = record
+	}
+	status, err := b.transfer(ctx, lines, ":end", to)
+	if record != nil {
+		record.finish()
+		line := 0
+		if m := boardErrorLine.FindAllStringSubmatch(out.tail, -1); err == nil && status != "OK" && m != nil {
+			line, _ = strconv.Atoi(m[len(m)-1][1] + m[len(m)-1][2])
+		}
+		steps := record.steps(err == nil && status == "OK", line)
+		j.mu.Lock()
+		j.steps = steps
+		j.mu.Unlock()
+	}
 	if err != nil {
 		return err
 	}
@@ -522,11 +559,11 @@ func (j *job) runBoard(ctx context.Context, code string, o boardRun) error {
 			last := m[len(m)-1]
 			j.errorLog.log(fmt.Sprintf("main.py:%s%s: error: %s", last[1], last[2], last[3]))
 		}
-		if !o.interactive {
+		if !o.interactive || record != nil {
 			return errors.New("プログラムがエラーで止まりました")
 		}
 	}
-	if o.interactive {
+	if o.interactive && record == nil {
 		return j.boardConsole(ctx, b, decoder)
 	}
 	return nil

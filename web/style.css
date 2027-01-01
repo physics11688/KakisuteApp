@@ -504,7 +504,7 @@ a.button{display:inline-block;color:inherit;text-decoration:none;border:1px soli
 header,.runbar{background:var(--panel)}header{padding:8px 14px}header label,.runbar label{color:var(--muted);white-space:nowrap}header select{padding:5px 8px;margin-left:4px;color:var(--fg)}
 #languages{gap:2px;padding:3px;border:1px solid var(--divider);border-radius:10px;background:var(--editor)}#languages button{border-color:transparent;background:transparent;border-radius:7px;padding:5px 14px;white-space:nowrap}#languages button:hover{background:var(--hover)}#languages button.active{background:var(--accent);border-color:var(--accent-border)}
 .runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--divider)}.runbar button{white-space:nowrap}#run{font-weight:700;padding:7px 22px}#run:hover{background:var(--accent-border)}#stop:not(:disabled){color:var(--error);border-color:var(--error-line)}
-.runbar #args{flex:0 1 210px}#samples{max-width:190px}
+.runbar #args{flex:1 1 130px;max-width:210px}#samples{max-width:190px}
 .editbar{padding:4px 10px;gap:2px;background:var(--bg)}.editbar button{border-color:transparent;background:transparent;padding:5px 9px;font-size:13px;white-space:nowrap}.editbar button:hover:not(:disabled){background:var(--hover)}
 .sep{width:1px;height:18px;margin:0 6px;background:var(--border)}.console>.toolbar{padding:4px 12px;min-height:39px}#clearOutput{border-color:transparent;background:transparent;padding:5px 9px;font-size:13px}#clearOutput:hover{background:var(--hover)}
 @media(max-width:1199px){.console:has(#variables:not([hidden])){flex:4}}.console #stdin{flex:none}

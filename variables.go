@@ -35,6 +35,27 @@ func (j *job) tracePython(ctx context.Context, dir, python string, flags []strin
 	return err
 }
 
+//go:embed trace/JavaTrace.java
+var javaTraceSource []byte
+
+// traceJava runs the program under a small debugger, which comes with the JDK.
+func (j *job) traceJava(ctx context.Context, dir, path string, args []string) error {
+	tools, err := os.MkdirTemp("", "kakisute-trace-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tools)
+	script := filepath.Join(tools, "JavaTrace.java")
+	if err = os.WriteFile(script, javaTraceSource, 0600); err != nil {
+		return err
+	}
+	j.log("▶ 変数を見る " + strings.Join(append([]string{filepath.Base(path)}, args...), " "))
+	flags := []string{"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.stderr.encoding=UTF-8", "--add-modules", "jdk.jdi"}
+	err = j.start(ctx, dir, "java", append(append(flags, script, filepath.Join(tools, stepsFile), tools, path), args...)...)
+	j.readSteps(tools)
+	return err
+}
+
 // readSteps keeps what was recorded, also after the program was stopped.
 func (j *job) readSteps(dir string) {
 	if !j.tracing {
