@@ -5,13 +5,13 @@ package main
 import (
 	"context"
 	_ "embed"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -24,7 +24,11 @@ var goTraceHelper string
 // traceGo builds the program once more, with a note before every statement,
 // and runs that. The lines stay where they are, for the messages of a panic.
 func (j *job) traceGo(ctx context.Context, dir, name, code string, args []string) error {
-	changed, err := recordGo(code)
+	fed := code
+	if j.answers != nil {
+		fed = feedGo(code)
+	}
+	changed, err := recordGo(fed)
 	if err != nil {
 		return err
 	}
@@ -40,23 +44,69 @@ func (j *job) traceGo(ctx context.Context, dir, name, code string, args []string
 	if err = os.WriteFile(filepath.Join(tools, "kakisute_trace.go"), []byte(helper), 0600); err != nil {
 		return err
 	}
+	sources := []string{name, "kakisute_trace.go"}
+	if j.answers != nil {
+		feed := strings.ReplaceAll(goFeed, "kkAsk", strconv.Quote(filepath.Join(tools, askFile)))
+		if err = os.WriteFile(filepath.Join(tools, "kakisute_feed.go"), []byte(feed), 0600); err != nil {
+			return err
+		}
+		sources = append(sources, "kakisute_feed.go")
+	}
 	exe := filepath.Join(tools, "program")
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	if out, err := toolCommand(ctx, tools, "go", []string{"build", "-o", exe, name, "kakisute_trace.go"}, ""); err != nil {
+	if out, err := toolCommand(ctx, tools, "go", append([]string{"build", "-o", exe}, sources...), ""); err != nil {
 		if ctx.Err() != nil {
 			return err
 		}
 		if os.Getenv("KAKISUTE_TRACE_DEBUG") != "" {
 			j.log(out)
 		}
-		return errors.New("このプログラムの変数は記録できませんでした。「実行」なら、そのまま動かせます")
+		return errNotRecorded
 	}
 	j.log("▶ 変数を見る " + strings.Join(append([]string{name}, args...), " "))
 	err = j.start(ctx, dir, exe, args...)
+	j.readAsk(tools)
 	j.readSteps(tools)
 	return err
+}
+
+//go:embed trace/go_feed.txt
+var goFeed string
+
+var (
+	goScan  = regexp.MustCompile(`\bfmt\s*\.\s*Scan(ln|f)?\s*\(`)
+	goStdin = regexp.MustCompile(`\bos\s*\.\s*Stdin\b`)
+)
+
+// feedGo lets the program read the remembered answers. The lines stay.
+func feedGo(code string) string {
+	at := mask(code)
+	type edit struct {
+		from, to int
+		text     string
+	}
+	edits := []edit{}
+	for _, m := range goScan.FindAllStringSubmatchIndex(at, -1) {
+		kind := ""
+		if m[2] >= 0 {
+			kind = at[m[2]:m[3]]
+		}
+		edits = append(edits, edit{m[0], m[1], "fmt.Fscan" + kind + "(kkStdin, "})
+	}
+	stdin := goStdin.FindAllStringIndex(at, -1)
+	for _, m := range stdin {
+		edits = append(edits, edit{m[0], m[1], "kkStdin"})
+	}
+	sort.Slice(edits, func(a, b int) bool { return edits[a].from > edits[b].from })
+	for _, e := range edits {
+		code = code[:e.from] + e.text + code[e.to:]
+	}
+	if len(stdin) > 0 {
+		code += "\n\nvar _ = os.Args\n" // package os stays in use
+	}
+	return code
 }
 
 type goRecorder struct {

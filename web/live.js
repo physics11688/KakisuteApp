@@ -47,8 +47,14 @@ async function start(){
   say(waiting?"⚡ 入力待ちです。下の欄に書いてください":r.state==="timeout"?"⚡ 時間がかかるので途中で止めました":"⚡ "+p.line+"行目まで"+(answers.length?"（入力: "+answers.join("、").slice(0,40)+"）":""));
   ran={lang:language,code,tab,files};lastOutput="";muted=false;out.textContent=clean(r.output);out.scrollTop=out.scrollHeight;
   renderRunHelp(r.stderr,r.state==="timeout"?"":r.failure,r.diagnostics);
-  root.KakisuteVariables.show(r.steps,{lang:language,tab,code:p.above,waiting},p.line);
- }catch(e){if(mine===request&&e.name!=="AbortError"){say("");message(e.message)}}
+  const shown={lang:language,tab,code:p.above,waiting};
+  if(language!=="java"){root.KakisuteVariables.show(r.steps,shown,p.line);return}
+  // Java needs a moment for its variables: the result comes first.
+  const text=status.textContent;say(text+"　変数を調べています…");
+  const v=await api("auto",{lang,code,line:p.line,args,files,answers,trace:true},mine.signal);
+  if(mine!==request||busy||currentTab()!==tab)return;
+  say(text);root.KakisuteVariables.show(v.steps,shown,p.line);
+ }catch(e){if(mine===request&&!mine.signal.aborted&&e.name!=="AbortError"){say("");message(e.message)}}
 }
 box.onchange=()=>{cancel();save();seen=src.value;seenTab=currentTab();if(box.checked)start()};
 function answer(text){

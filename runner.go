@@ -115,6 +115,8 @@ type job struct{
  tracing bool // record the variables line by line
  answers []string // 自動実行: what to answer; nil when someone is at the keyboard
  asked bool // the answers were not enough
+ auto bool // runs by itself
+ hold bool // the program cannot tell that it waits: give it a moment, then ask
  steps string // the record: one JSON object a line
  done bool
  cancel context.CancelFunc
@@ -165,7 +167,7 @@ func(j *job) start(ctx context.Context,dir,name string,args ...string)error{
  if j.answers!=nil{
   go func(){
    for _,s:=range j.answers{if _,e:=io.WriteString(in,s+"\n");e!=nil{return}}
-   if b:=filepath.Base(name);b!="program"&&b!="program.exe"{in.Close();return}
+   if !j.hold{in.Close();return}
    // A compiled program does not tell that it is waiting: it just stays.
    select{case <-ctx.Done():case <-time.After(2500*time.Millisecond):j.mu.Lock();j.asked=true;j.mu.Unlock();j.cancel()}
   }()
@@ -235,12 +237,17 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
     line:=fmt.Sprintf("%s:%d:%d: warning: %s",name,d.Line,d.Column,d.Message)
     j.log(line);if j.errorLog!=nil{j.errorLog.log(line)}
    }
-   if j.tracing{err=j.traceGo(ctx,dir,name,code,args);break}
+   if j.tracing{
+    if err=j.traceGo(ctx,dir,name,code,args);!j.auto||!errors.Is(err,errNotRecorded){break}
+    j.hold=true
+   }
    err=j.command(ctx,dir,exe,args...)
   }
  case "java":
-  if j.tracing{err=j.traceJava(ctx,dir,path,args);break}
+  if j.answers!=nil{if err=os.WriteFile(path,[]byte(feedJava(code,filepath.Join(dir,askFile))),0600);err!=nil{break}}
+  if j.tracing{err=j.traceJava(ctx,dir,path,args);j.readAsk(dir);break}
   err=j.command(ctx,dir,"java",append([]string{"-Dfile.encoding=UTF-8","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-Dsun.stdout.encoding=UTF-8","-Dsun.stderr.encoding=UTF-8",path},args...)...)
+  j.readAsk(dir)
  default:err=errors.New("未対応言語")
  }
  j.finish(ctx,err)

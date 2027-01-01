@@ -12,7 +12,7 @@ import javax.tools.*;
  *  使い方: JavaTrace.java 記録先 作業フォルダ プログラム.java [引数...]   (書式は pycc.py の --trace と同じ) */
 class JavaTrace {
     static final int STEPS = 2000, SIZE = 4000000, DEEP = 300;
-    static final String[] LIBRARY = {"java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*"};
+    static final String[] LIBRARY = {"java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*", "KakisuteFeed"};
 
     static class Frame {
         String name;
@@ -53,6 +53,7 @@ class JavaTrace {
         try (var all = Files.walk(classDir)) {
             all.filter(p -> p.toString().endsWith(".class")).forEach(p -> mine.add(classDir.relativize(p).toString().replace(".class", "").replace(File.separatorChar, '.')));
         }
+        mine.remove("KakisuteFeed"); // 自動実行が足した部分
         // ファイルの最初のクラスから動かす（java ファイル名 と同じ）
         String start = null;
         String base = Path.of(a[2]).getFileName().toString().replace(".java", "");
