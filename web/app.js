@@ -5,7 +5,7 @@ const words={go:"break default func interface select case defer go map struct ch
 const unoWords=words.uno="and as break class continue def elif else except False finally for from if import in None not or pass raise return True try while".split(" ");
 const isPython=l=>l==="py"||l==="uno";
 let lang="py",drafts={},templates={},busy=false,composing=false,saving,muted=false,lastOutput="",polling=false,settingsQueue=Promise.resolve();
-async function api(path,body){const options={headers:{"X-Kakisute-Token":token}};if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}const r=await fetch("/api/"+path,options);if(!r.ok){let msg;try{msg=(await r.json()).error}catch{}throw Error(msg||r.statusText)}return r.json()}
+async function api(path,body,signal){const options={signal,headers:{"X-Kakisute-Token":token}};if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}const r=await fetch("/api/"+path,options);if(!r.ok){let msg;try{msg=(await r.json()).error}catch{}throw Error(msg||r.statusText)}return r.json()}
 function message(s){$("message").textContent=s}
 const esc=s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 let renderedCode=null,renderedLang=null,renderedLines=0;
@@ -33,10 +33,10 @@ function settingsNow(){
  keepText();
  // drafts: what versions without tabs read.
  for(const [l,row] of Object.entries(tabs)){drafts[l]=row.list[row.at].text;storedTabs[l]=Tabs.pack(row)}
- return {lang,board,engine:cEngine,drafts:{...drafts},tabs:{...storedTabs},font:Number($("font").value),theme:$("theme").value};
+ return {lang,board,engine:cEngine,drafts:{...drafts},tabs:{...storedTabs},font:Number($("font").value),theme:$("theme").value,live:$("live").checked};
 }
 let edits=0,savedEdits=0;
-function remember(){edits++;keepText();clearTimeout(saving);saving=setTimeout(save,400)}
+function remember(){edits++;keepText();clearTimeout(saving);saving=setTimeout(save,400);globalThis.KakisuteLive?.schedule()}
 function save(){const snapshot=settingsNow(),upTo=edits;settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).then(()=>{savedEdits=upTo}).catch(e=>message(e.message));return settingsQueue}
 function switchLang(next,text,kind="command",at=undefined){
  hideCompletion();hint.hidden=true;nativeBefore=null;
@@ -136,7 +136,7 @@ function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
  args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"ボードのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";$("interactiveChoice").hidden=!isPython(lang);globalThis.KakisuteGuideLinks?.follow();globalThis.KakisuteTabBar?.paint();globalThis.KakisuteVariables?.refresh();if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";$("interactiveChoice").hidden=!isPython(lang);$("liveChoice").hidden=lang==="uno";globalThis.KakisuteGuideLinks?.follow();globalThis.KakisuteTabBar?.paint();globalThis.KakisuteVariables?.refresh();if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -211,7 +211,7 @@ async function poll(){
 }
 // Programs for a board mostly never end.
 const stopHint="見たいところまで動いたら ■ 停止 を押してください。そこまでの変数の動きが見られます";
-async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteLive?.cancel();globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -369,7 +369,7 @@ $("run").onclick=()=>run();$("boardSave").onclick=()=>run(false,true);$("step").
 document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();// The list is empty after the first wait.
  const dropped=[...e.dataTransfer.items].filter(x=>x.kind==="file").map(x=>[x.getAsFile(),x.getAsFileSystemHandle?.().catch(()=>null)]);for(const [f,asked] of dropped){const handle=await asked||null;if(f)await globalThis.KakisuteFiles.openOne(f,handle)}});
 $("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");globalThis.KakisuteFiles.forget();message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
-$("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
+$("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();if(globalThis.KakisuteLive.answer($("input").value)){$("input").value="";return}try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
 for(const b of document.querySelectorAll("[data-lang]"))b.onclick=()=>switchLang(b.dataset.lang);
 document.addEventListener("keydown",e=>{if(document.querySelector("dialog[open]")||e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
 
@@ -549,7 +549,7 @@ window.addEventListener("pagehide",()=>{
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;storedTabs=x.settings.tabs||{};$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);cEngine=x.settings.engine||"auto";autoEngine=x.autoEngine;showEngine();src.value=currentTab().text;currentTab().history=newHistory(src.value);historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;storedTabs=x.settings.tabs||{};$("font").value=String(x.settings.font);applyTheme(x.settings.theme);$("live").checked=!!x.settings.live;lang=x.settings.lang;useBoard(x.settings.board,true);cEngine=x.settings.engine||"auto";autoEngine=x.autoEngine;showEngine();src.value=currentTab().text;currentTab().history=newHistory(src.value);historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
 const shortcutsDialog=$("shortcutsDialog");
 let shortcutPreviousFocus=null;
 $("shortcutsOpen").onclick=()=>{
