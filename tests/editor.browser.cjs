@@ -217,6 +217,10 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   assert.match(await page.locator("#runHelpBody").innerText(),/i = 3[^]*ことば[^]*要素数/);
   await page.locator('#languages button[data-lang="py"]').click();
   assert.equal(await page.locator("#engineChoice").isHidden(),true);
+  for(const [name,shown] of [["c",false],["java",false],["go",false],["uno",true],["py",true]]){
+   await page.locator('#languages button[data-lang="'+name+'"]').click();
+   assert.equal(await page.locator("#interactiveChoice").isVisible(),shown,name);
+  }
   const help=page.locator("#shortcutsDialog");
   const beforeHelp=await source.inputValue();
   await page.locator("#shortcutsOpen").click();
