@@ -36,6 +36,7 @@ type request struct {
  Input string `json:"input"`
  Quick bool `json:"quick"`
  Save bool `json:"save"`
+ Trace bool `json:"trace"`
  Board string `json:"board"`
  Engine string `json:"engine"`
  Setup *boardSetup `json:"setup"`
@@ -49,7 +50,7 @@ type settings struct{
  Theme string `json:"theme"`
 }
 func normalizeTheme(theme string) string {
- switch theme {case "dark","light","ocean":return theme;default:return "dark"}
+ switch theme {case "dark","ocean","sakura-night","forest","blackboard","light","sakura","mint","sky","paper":return theme;default:return "dark"}
 }
 type app struct {
  mu sync.Mutex
@@ -83,8 +84,8 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
  }
  if r.Method=="GET"&&r.URL.Path=="/api/status"{
   a.mu.Lock();j:=a.current;a.mu.Unlock();if j==nil{respond(w,map[string]any{"output":"","done":true});return}
-  s,d:=j.snapshot();stderr,failure:=j.errorSnapshot();j.mu.Lock();found:=j.diagnostics;j.mu.Unlock()
-  respond(w,map[string]any{"output":s,"done":d,"stderr":stderr,"failure":failure,"diagnostics":found});return
+  s,d:=j.snapshot();stderr,failure:=j.errorSnapshot();j.mu.Lock();found:=j.diagnostics;steps:="";if d{steps=j.steps};j.mu.Unlock()
+  respond(w,map[string]any{"output":s,"done":d,"stderr":stderr,"failure":failure,"diagnostics":found,"steps":steps});return
  }
  if r.Method=="GET"&&r.URL.Path=="/api/settings"{
   s:=settings{Lang:"py",Drafts:map[string]string{},Font:16,Theme:"dark"};if b,e:=os.ReadFile(filepath.Join(a.dir,"settings.json"));e==nil{_ = json.Unmarshal(b,&s)}
@@ -133,7 +134,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   code:=q.Code;if q.Line>0{if q.Lang=="c"&&!mainRE.MatchString(mask(code))&&cEngine(q.Engine)=="pycc"{code,e=stepCode("py",code,q.Line)}else{code,e=stepCode(q.Lang,code,q.Line)};if e!=nil{fail(w,e);return}}
   if _,e=a.save(q);e!=nil{fail(w,e);return}
   parent:=a.runContext;if parent==nil{parent=context.Background()}
-  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},engine:q.Engine,board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
+  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},engine:q.Engine,tracing:q.Trace&&(q.Lang=="py"||q.Lang=="c"),board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
   a.jobs.Add(1)
   go func(){defer a.jobs.Done();j.run(ctx,q.Lang,code,args,q.Interactive)}();if a.life!=nil{a.life.notifyJob()};respond(w,true)
  case "/api/stop":if a.current!=nil{a.current.cancel()};respond(w,true)
@@ -158,7 +159,7 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b:=indexPage();w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="variables.js"&&name!="files.js"&&name!="guide.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
  if name=="icon.svg"&&len(editionIcon)>0{b=editionIcon}
  if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)

@@ -77,7 +77,12 @@ func (j *job) runPycc(ctx context.Context, dir, name string, args []string) erro
 	}
 	j.log("▶ pycc " + strings.Join(append([]string{name}, args...), " "))
 	report := filepath.Join(dir, "pycc-report.json")
-	err = j.start(ctx, dir, python, append(append(flags, "--live", "--report", report, name), args...)...)
+	flags = append(flags, "--live", "--report", report)
+	if j.tracing {
+		flags = append(flags, "--trace", filepath.Join(dir, stepsFile))
+	}
+	err = j.start(ctx, dir, python, append(append(flags, name), args...)...)
+	j.readSteps(dir)
 	if b, e := os.ReadFile(report); e == nil {
 		d := []diagnostic{}
 		if json.Unmarshal(b, &d) == nil {

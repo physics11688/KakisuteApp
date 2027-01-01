@@ -25,7 +25,7 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
    child.on("error",e=>{clearTimeout(timer);reject(e)});
    child.on("exit",code=>{clearTimeout(timer);reject(Error("server exited: "+code))});
   });
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,...(process.platform==="linux"&&{env:{...process.env,LC_ALL:"C.UTF-8"}})}) /* Japanese file names */;
   const page=await browser.newPage();
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(url);
@@ -268,6 +268,37 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await page.keyboard.press("Escape");await help.waitFor({state:"hidden"});
   await page.locator("#shortcutsOpen").click();await page.locator("#shortcutsClose").click();
   assert.equal(await help.isHidden(),true);
+  // The short guide behind the icon.
+  const guide=page.locator("#guideDialog");
+  await page.locator("#guideOpen").click();assert.match(await guide.innerText(),/実行 を押す/);assert.ok(await guide.locator("a").count()>=6);
+  await page.keyboard.press("Escape");await guide.waitFor({state:"hidden"});
+  // Themes change at once.
+  for(const theme of ["blackboard","paper"]){await page.locator("#theme").selectOption(theme);assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),theme)}
+  const write=async code=>{await source.focus();await source.press("Control+a");await page.keyboard.insertText(code);await source.press("Escape")};
+  // Variables, step by step.
+  await page.locator('[data-lang="java"]').click();assert.equal(await page.locator("#trace").isHidden(),true);
+  for(const [lang,code] of [["py","a = 1\na = a + 4\nprint(a)\n"],["c","#include <stdio.h>\nint main(void){\nint a = 1;\na = a + 4;\nprintf(\"%d\\n\", a);\nreturn 0;\n}\n"]]){
+   await page.locator('[data-lang="'+lang+'"]').click();await write(code);
+   await page.locator("#trace").click();const panel=page.locator("#variables");await panel.waitFor();
+   while(!await panel.locator("tr.changed").count())await page.locator("#stepNext").click();
+   assert.match(await panel.locator("tr.changed").innerText(),/^a\s+5\s+前は 1\s+int$/);assert.equal(await page.locator("#stepLine").isVisible(),true);
+   await page.locator("#stepLast").click();assert.match(await page.locator("#stepText").innerText(),/最後まで終わりました/);
+   await source.press("Control+End");await page.keyboard.insertText(" ");assert.match(await page.locator("#stepText").innerText(),/コードが変わりました/);assert.equal(await page.locator("#stepLine").isHidden(),true);
+  }
+  await page.locator('[data-lang="java"]').click();assert.equal(await page.locator("#variables").isHidden(),true);
+  // Save and open: first as another browser does, then with the file picker.
+  await page.locator('[data-lang="py"]').click();await write("print('ほぞん')\n");
+  await page.evaluate(()=>{delete window.showSaveFilePicker;delete window.showOpenFilePicker;delete Window.prototype.showSaveFilePicker;delete Window.prototype.showOpenFilePicker;window.showSaveFilePicker=window.showOpenFilePicker=undefined});
+  page.removeAllListeners("dialog");page.once("dialog",d=>d.accept("課題1"));
+  const [download]=await Promise.all([page.waitForEvent("download"),page.keyboard.press("Control+s")]);
+  assert.equal(download.suggestedFilename(),"課題1.py");assert.equal(fs.readFileSync(await download.path(),"utf8"),"print('ほぞん')\n");
+  assert.equal(await page.locator("#fileName").innerText(),"📄 課題1.py");
+  await source.press("Control+End");await page.keyboard.insertText("#");assert.match(await page.locator("#fileName").innerText(),/未保存/);
+  await page.evaluate(()=>{window.disk={text:"x = 3\n",writes:0};const handle={name:"kadai.py",getFile:async()=>new File([disk.text],"kadai.py"),createWritable:async()=>({write:async t=>{disk.text=t},close:async()=>{disk.writes++}})};
+   window.showOpenFilePicker=async()=>[handle];window.showSaveFilePicker=async()=>{throw new DOMException("","AbortError")}});
+  await page.keyboard.press("Control+o");await page.waitForFunction(()=>document.querySelector("#source").value==="x = 3\n");
+  await source.press("Control+End");await page.keyboard.insertText("y = 4\n");await page.locator("#saveFile").click();
+  await page.waitForFunction(()=>disk.writes===1);assert.equal(await page.evaluate(()=>disk.text),"x = 3\ny = 4\n");assert.equal(await page.locator("#fileName").innerText(),"📄 kadai.py");
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();

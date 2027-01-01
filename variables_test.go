@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+type step struct {
+	Kind   string
+	Line   int
+	Value  string
+	Out    string
+	Frames []any
+}
+
+func record(t *testing.T, lang, code string, limit time.Duration) (string, []step) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	j := &job{cancel: cancel, errorLog: &job{}, engine: "pycc", tracing: true}
+	j.run(ctx, lang, code, nil, true)
+	out, _ := j.snapshot()
+	var steps []step
+	for _, line := range strings.Split(strings.TrimSpace(j.steps), "\n") {
+		var s step
+		if line == "" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(line), &s); err != nil {
+			t.Fatal(err, line, out)
+		}
+		steps = append(steps, s)
+	}
+	return out, steps
+}
+
+func TestVariablesOfPythonAndC(t *testing.T) {
+	if !hasPython() {
+		t.Skip("python is not installed")
+	}
+	for lang, code := range map[string]string{
+		"py": "def add(a, b):\n    return a + b\n\ntotal = add(1, 2)\nprint(\"合計\", total)\n",
+		"c":  "#include <stdio.h>\nint add(int a, int b) { return a + b; }\nint main(void) {\n    int total = add(1, 2);\n    printf(\"合計 %d\\n\", total);\n    return 0;\n}\n",
+	} {
+		out, steps := record(t, lang, code, 30*time.Second)
+		last := steps[len(steps)-1]
+		b, _ := json.Marshal(last.Frames)
+		if !strings.Contains(out, "合計 3") || steps[0].Kind != "start" || last.Kind != "end" || !strings.Contains(string(b), `["total","3","int"]`) {
+			t.Fatalf("%s: %s %+v", lang, out, steps)
+		}
+		returned, printed := "", ""
+		for _, s := range steps {
+			if s.Kind == "return" {
+				returned = s.Value
+			}
+			printed += s.Out
+		}
+		if returned != "3" || printed != "合計 3\n" {
+			t.Fatalf("%s: returned %q printed %q", lang, returned, printed)
+		}
+	}
+}
+
+func TestVariablesAfterAMistakeOrStop(t *testing.T) {
+	if !hasPython() {
+		t.Skip("python is not installed")
+	}
+	out, steps := record(t, "py", "x = 5\ny = x / 0\n", 30*time.Second)
+	if steps[len(steps)-1].Kind != "error" || steps[len(steps)-1].Line != 2 || !strings.Contains(out, "ZeroDivisionError") || strings.Contains(out, "pytrace") {
+		t.Fatal(out, steps)
+	}
+	if out, _ := record(t, "py", "print('a'\nx = 1\n", 30*time.Second); !strings.Contains(out, "SyntaxError") || strings.Contains(out, "pytrace") {
+		t.Fatal(out)
+	}
+	// Stopped while waiting: what happened so far is still there.
+	_, steps = record(t, "py", "import time\nx = 7\ntime.sleep(60)\n", 3*time.Second)
+	if b, _ := json.Marshal(steps[len(steps)-1].Frames); !strings.Contains(string(b), `["x","7","int"]`) {
+		t.Fatal(steps)
+	}
+}

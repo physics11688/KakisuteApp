@@ -8,13 +8,13 @@ const {table,value,snippet}=base;
 const boards={
  uno:{name:"Arduino UNO R4 WiFi",ports:["uno"],radio:true},
  pico:{name:"Raspberry Pi Pico",ports:["pico"],led:"Pin(25, Pin.OUT)",ledPin:"25",pins:[...range(0,22),25,26,27,28],analog:[26,27,28],a:26,radio:false,
-  use:{button:14,led:15,servo:16,buzzer:17,strip:18,dht:19,trig:20,echo:21}},
+  more:[[10,11,12],[6,7,8],[0,1]],use:{button:14,led:15,servo:16,buzzer:17,strip:18,dht:19,trig:20,echo:21}},
  "pico-w":{name:"Raspberry Pi Pico W",ports:["pico"],led:'Pin("LED", Pin.OUT)',ledPin:'"LED"',pins:[...range(0,22),26,27,28],analog:[26,27,28],a:26,radio:true,
-  use:{button:14,led:15,servo:16,buzzer:17,strip:18,dht:19,trig:20,echo:21}},
+  more:[[10,11,12],[6,7,8],[0,1]],use:{button:14,led:15,servo:16,buzzer:17,strip:18,dht:19,trig:20,echo:21}},
  esp32:{name:"ESP32 Dev Module",ports:["uart"],led:"Pin(2, Pin.OUT)",ledPin:"2",pins:[0,2,4,5,...range(12,19),21,22,23,25,26,27,32,33,34,35,36,39],inputOnly:[34,35,36,39],analog:[34,35,32,33,36,39],a:34,radio:true,
-  use:{button:4,led:16,servo:18,buzzer:19,strip:23,dht:21,trig:25,echo:26}},
+  more:[[16,17,22],[4,13,27],[21,22]],use:{button:4,led:16,servo:18,buzzer:19,strip:23,dht:21,trig:25,echo:26}},
  "esp32-s3":{name:"ESP32-S3",ports:["s3","uart"],rgb:48,ledPin:"48",pins:[...range(0,18),21,38,39,40,41,42,47,48],analog:range(1,10),a:1,radio:true,
-  use:{button:4,led:5,servo:6,buzzer:7,strip:15,dht:16,trig:17,echo:18}}
+  more:[[5,9,10],[4,11,12],[8,9]],use:{button:4,led:5,servo:6,buzzer:7,strip:15,dht:16,trig:17,echo:18}}
 };
 function range(a,b){return Array.from({length:b-a+1},(_,i)=>a+i)}
 const fits=(id,kind)=>kind==="wifi"?boards[id].radio:boards[id].ports.some(x=>x===kind||kind==="usb"&&x!=="uart");
@@ -421,6 +421,200 @@ with open("/home/log.csv") as f:
         number, value = line.strip().split(",")
         print(number, "回目", value)
 `}];
+ // Three lamps, three buttons and the I2C pins: only used by one sample each.
+ const [L,B,I]=b.more;
+ list.push(
+{name:"信号機",code:`# 青・黄・赤のLEDを順番につける
+# 配線: ${u(L[0])} 青、${u(L[1])} 黄、${u(L[2])} 赤。どれも 抵抗(330Ω) --- LED --- GND
+from machine import Pin
+from time import sleep
+
+blue = Pin(${L[0]}, Pin.OUT)
+yellow = Pin(${L[1]}, Pin.OUT)
+red = Pin(${L[2]}, Pin.OUT)
+
+def light(lamp, seconds):
+    lamp.on()
+    sleep(seconds)
+    lamp.off()
+
+while True:
+    light(blue, 3)
+    light(yellow, 1)
+    light(red, 3)
+`},
+{name:"虹色のLEDテープ",code:`# LEDテープの色を、虹のように少しずつ変える（NeoPixel）
+# 配線: DIN --- ${u(p.strip)}、5V、GND。LEDが多いときは外部電源を使う
+from machine import Pin
+from neopixel import NeoPixel
+from time import sleep_ms
+
+count = 8
+strip = NeoPixel(Pin(${p.strip}), count)
+
+def rainbow(h):
+    h = h % 192
+    if h < 64:
+        return (63 - h, h, 0)
+    if h < 128:
+        return (0, 127 - h, h - 64)
+    return (h - 128, 0, 191 - h)
+
+start = 0
+while True:
+    for i in range(count):
+        strip[i] = rainbow(start + i * 192 // count)
+    strip.write()
+    start = (start + 3) % 192
+    sleep_ms(30)
+`},
+{name:"救急車のサイレン",code:`# 高い音と低い音をくり返す
+# 配線: ${u(p.buzzer)} --- 圧電ブザー --- GND
+import music
+
+for i in range(6):
+    music.tone(${p.buzzer}, 960, 600)
+    music.tone(${p.buzzer}, 770, 600)
+`},
+{name:"ボタンでピアノ",code:`# 3つのボタンで ド・レ・ミ を鳴らす
+# 配線: ${B.map(u).join("・")} --- ボタン --- GND、${u(p.buzzer)} --- 圧電ブザー --- GND
+import music
+from machine import Pin
+from time import sleep_ms
+
+do = Pin(${B[0]}, Pin.IN, Pin.PULL_UP)
+re = Pin(${B[1]}, Pin.IN, Pin.PULL_UP)
+mi = Pin(${B[2]}, Pin.IN, Pin.PULL_UP)
+while True:
+    if do.value() == 0:
+        music.tone(${p.buzzer}, 262)
+    elif re.value() == 0:
+        music.tone(${p.buzzer}, 294)
+    elif mi.value() == 0:
+        music.tone(${p.buzzer}, 330)
+    else:
+        music.stop()
+    sleep_ms(20)
+`},
+{name:"暗くなるとつくライト",code:`# まわりが暗くなると、自動でLEDをつける
+# 配線: 3.3V --- 明るさセンサー(CdS) --- ${u(b.a)} --- 抵抗(10kΩ) --- GND
+#       ${u(p.led)} --- 抵抗(330Ω) --- LED --- GND
+from machine import ADC, Pin
+from time import sleep_ms
+
+sensor = ADC(Pin(${b.a}))
+led = Pin(${p.led}, Pin.OUT)
+limit = 20000  # つく明るさ。表示された値を見て変える
+while True:
+    bright = sensor.read_u16()
+    print("明るさ", bright)
+    if bright < limit:
+        led.on()
+    else:
+        led.off()
+    sleep_ms(300)
+`},
+{name:"つながった部品を探す（I2C）",code:`# I2Cの部品（画面やセンサー）の番号を調べる
+# 配線: SDA --- ${u(I[0])}、SCL --- ${u(I[1])}、電源、GND
+from machine import I2C, Pin
+
+bus = I2C(0, sda=Pin(${I[0]}), scl=Pin(${I[1]}))
+found = bus.scan()
+print("見つけた数", len(found))
+for address in found:
+    print("番号", address)
+`},
+{name:"つまみでサーボ",code:`# つまみを回した分だけ、サーボが動く
+# 配線: 可変抵抗の真ん中 --- ${u(b.a)}（両端は3.3VとGND）
+#       サーボの信号線 --- ${u(p.servo)}、電源は外部5V、GNDはボードとつなぐ
+from machine import ADC, Pin
+from servo import Servo
+from time import sleep_ms
+
+knob = ADC(Pin(${b.a}))
+servo = Servo(${p.servo})
+while True:
+    servo.write(knob.read_u16() * 180 // 65535)
+    sleep_ms(20)
+`},
+{name:"電子サイコロ",code:`# ボタンを押すと、1から6のどれかが出る
+# 配線: ${u(p.button)} --- ボタン --- GND
+import random
+from machine import Pin
+from time import sleep_ms
+
+button = Pin(${p.button}, Pin.IN, Pin.PULL_UP)
+print("ボタンを押してね")
+while True:
+    if button.value() == 0:
+        print("出た目", random.randint(1, 6))
+        sleep_ms(50)
+        while button.value() == 0:
+            sleep_ms(20)
+    sleep_ms(10)
+`},
+{name:"反射神経ゲーム",code:`# LEDが光ったら、すぐボタンを押す
+# 配線: ${u(p.led)} --- 抵抗(330Ω) --- LED --- GND
+#       ${u(p.button)} --- ボタン --- GND
+import random
+import time
+from machine import Pin
+
+led = Pin(${p.led}, Pin.OUT)
+button = Pin(${p.button}, Pin.IN, Pin.PULL_UP)
+best = 9999
+for turn in range(5):
+    led.off()
+    print("用意…")
+    time.sleep_ms(random.randint(1500, 4000))
+    led.on()
+    start = time.ticks_ms()
+    while button.value() == 1:
+        pass
+    score = time.ticks_diff(time.ticks_ms(), start)
+    if score < 50:
+        print("早すぎ！ 光ってから押してね")
+    else:
+        print("記録", score, "ミリ秒")
+        best = min(best, score)
+    while button.value() == 0:
+        time.sleep_ms(20)
+print("いちばん速い記録", best)
+led.off()
+`},
+{name:"ストップウォッチ",code:`# ボタンで始めて、もう一度押すと止まる
+# 配線: ${u(p.button)} --- ボタン --- GND
+import time
+from machine import Pin
+
+button = Pin(${p.button}, Pin.IN, Pin.PULL_UP)
+
+def wait_press():
+    while button.value() == 1:
+        time.sleep_ms(5)
+    time.sleep_ms(30)
+    while button.value() == 0:
+        time.sleep_ms(5)
+
+while True:
+    print("ボタンを押すとスタート")
+    wait_press()
+    start = time.ticks_ms()
+    print("スタート！")
+    wait_press()
+    ms = time.ticks_diff(time.ticks_ms(), start)
+    print(ms / 1000, "秒")
+`},
+{name:"カウントダウンタイマー",code:`# 10秒数えて、音で知らせる
+# 配線: ${u(p.buzzer)} --- 圧電ブザー --- GND（なくても数字は出る）
+import music
+from time import sleep
+
+for i in range(10, 0, -1):
+    print("あと", i)
+    sleep(1)
+music.play(${p.buzzer}, "C5:0.5 R:0.5 C5:0.5 R:0.5 C5:2")
+`});
  if(b.radio)list.push(
 {name:"Webページを読む（Wi-Fi）",code:`# 登録したWi-Fiにつないで、Webページを読む
 # 先に「書き込み・Wi-Fi」でWi-Fiを登録しておく
@@ -474,6 +668,25 @@ app = Server(80)
 app.route("/", home)
 app.route("/on", on)
 app.route("/off", off)
+print("http://" + lan.ifconfig()[0] + "/")
+app.run()
+`},
+{name:"センサーをスマホで見る（Wi-Fi）",code:`# 同じWi-Fiのスマホから、センサーの値を見る
+# 先に「書き込み・Wi-Fi」でWi-Fiを登録しておく
+# 配線: センサーの出力 --- ${u(b.a)}（3.3Vまで）
+import wifi
+from machine import ADC, Pin
+from webserver import Server
+
+sensor = ADC(Pin(${b.a}))
+lan = wifi.connect()
+
+def home():
+    percent = sensor.read_u16() * 100 // 65535
+    return "<meta http-equiv='refresh' content='2'><h1>" + str(percent) + " %</h1>"
+
+app = Server(80)
+app.route("/", home)
 print("http://" + lan.ifconfig()[0] + "/")
 app.run()
 `});

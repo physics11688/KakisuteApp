@@ -601,7 +601,7 @@ class Sym:
     def __init__(s, kind, name, ty, glob=False):
         s.kind, s.name, s.ty, s.glob = kind, name, ty, glob
         s.py = s.val = s.off = None
-        s.fn, s.line = None, 0
+        s.fn, s.line, s.last = None, 0, 10 ** 9      # last: 使える範囲の最後の行
         s.taken = s.defined = s.falls = s.extern = s.lib = False
 
 TYPEKW = set('void char short int long float double signed unsigned struct union enum const volatile static extern register inline typedef _Bool auto restrict __restrict _Noreturn'.split())
@@ -735,6 +735,9 @@ class Parser:
     def find(s, name):
         for sc in reversed(s.scopes):
             if name in sc: return sc[name]
+    def popscope(s):
+        for y in s.scopes.pop().values(): y.last = s.toks[s.p - 1].line
+
     def declare(s, sym, tok):
         sc = s.scopes[-1]
         old = sc.get(sym.name)
@@ -1137,7 +1140,7 @@ class Parser:
         f.a = params
         f.b = s.block(False)
         s.fn = None
-        s.scopes.pop()
+        s.popscope()
         s.tags.pop()
         if ty.base.k != 'void' and sym.name != 'main' and falls(f.b):
             sym.falls = True
@@ -1160,7 +1163,7 @@ class Parser:
             r.append(x)
         s.blocks.pop()
         if scope:
-            s.scopes.pop()
+            s.popscope()
             s.tags.pop()
         return N('block', v=r, a=vla, tok=o)
 
@@ -1246,7 +1249,7 @@ class Parser:
                 s.loops += 1
                 b = s.body('for')
                 s.loops -= 1
-                s.scopes.pop()
+                s.popscope()
                 s.tags.pop()
                 return N('for', a=c, b=b, c=step, v=init, tok=t)
             if v == 'switch':
@@ -1839,6 +1842,7 @@ FMT = re.compile(r'%([-+ #0]*)(\d+|\*)?(\.(?:\d+|\*)?)?(hh|h|ll|l|z|j|t|L)?(?:([
 # ============================================================ 5. Python コードの生成
 # C の関数 1 つを Python の関数 1 つに変換し、exec で実行する。
 # & で場所を取られないただの変数は Python の変数に、それ以外は「メモリ」(6 章) に置く。
+EXTRA = {}        # 生成コードのファイル名 -> C の行ではない行
 DBG = {}          # (生成コードのファイル名, 関数) -> 変数 (止まったときに値を見せるため)
 LINEMAP = {}      # 生成コードのファイル名 -> (行の対応表, C のソースの行)
 PYNAMES = {}      # Python の変数名 -> C の変数名
@@ -1858,6 +1862,7 @@ class Gen:
     def __init__(s, parser, lines):
         s.p, s.lines, s.out, s.map = parser, lines, [], []
         s.frame, s.globs, s.ctx = None, set(), []
+        s.extra = set()          # C の行ではない、準備と後始末の行 (生成コードの行番号)
 
     def emit(s, ind, text, tok):
         s.out.append(' ' * ind + text)
@@ -1877,10 +1882,13 @@ class Gen:
         if s.p.result: s.func(N('func', T('func', VOID, params=[]), b=N('block', v=[N('result', a=s.p.result, tok=s.p.result.tok)], a=False), a=[]), '_res')
         code = '\n'.join(s.out) + '\n'
         fname = '<c:%d>' % len(LINEMAP)
-        for f in s.p.funcs: DBG[fname, f.v.py] = f.a[:]
+        for f in s.p.funcs:
+            DBG[fname, f.v.py] = f.a[:]
+            PYFUNC[f.v.py] = f.v
         for sym in s.p.syms: DBG.setdefault((fname, sym.fn), []).append(sym)
         DBG[fname, ''] = s.p.scopes[0]
         LINEMAP[fname] = (s.map, s.lines)
+        EXTRA[fname] = s.extra
         exec(compile(code, fname, 'exec'), ns)
         for f in s.p.funcs:
             g = ns[f.v.py]
@@ -1905,6 +1913,7 @@ class Gen:
             if p.inmem:
                 p.off = s.slot(sz(p.ty))
                 s.emit(2, ('cps(fp+%d,%s,%d)' % (p.off, p.py, sz(p.ty)) if p.ty.k == 'struct' else '%s(fp+%d,%s)' % (st(p.ty), p.off, p.py)), f.tok)
+        copies = len(s.out)
         s.stmt(f.b, 2)
         if not s.out: s.emit(2, 'pass', f.tok)
         body, bmap = s.out, s.map
@@ -1918,18 +1927,21 @@ class Gen:
         if len(s.frame) > 16:
             TMPLS.append(bytes(s.frame))
             s.emit(1, 'fp=enter(TMPLS[%d])' % (len(TMPLS) - 1), f.tok)
+            s.extra.add(len(s.out))
         elif any('vla(' in x for x in body): s.emit(1, 'fp=enter(b"")', f.tok)
         else:
             s.out += [x[1:] for x in body]
             s.map += bmap
             return
         s.emit(1, 'try:', f.tok)
+        s.extra.update(range(len(s.out), len(s.out) + copies + 1))
         s.out += body
         s.map += bmap
         s.emit(1, 'except ERRS as _e:', f.tok)
         s.emit(2, 'snap(_e)', f.tok)
         s.emit(2, 'raise', f.tok)
         s.emit(1, 'finally: leave(fp)', f.tok)
+        s.extra.update(range(len(s.out) - 3, len(s.out) + 1))
 
     # ---- 文
     def sub(s, n, ind):
@@ -2453,6 +2465,7 @@ TTY = sys.stdout.isatty()
 def out(text):
     """text は 1 文字 = 1 バイトの文字列"""
     OUT.append(text)
+    if TRACE[0]: TRACE[0].text += text
     if len(OUT) > 2000 or TTY and '\n' in text: flush()
 def flush():
     if not OUT: return
@@ -2967,6 +2980,124 @@ def values(f, ln):
         r.append('%s = %s' % (name, got if len(got) < 70 else got[:66] + ' ...'))
     return ', '.join(r[:8])
 
+class Trace:
+    """1 行ごとに変数の値を書き出す (エディタの「変数を見る」用)。1 行が 1 つの JSON"""
+    def __init__(s, path):
+        s.f = open(path, 'w', encoding='utf-8', buffering=1)
+        s.frames, s.n, s.raw, s.size, s.text, s.failed = [], 0, 0, 0, '', False
+    def start(s): sys.settrace(s.call)
+    def stop(s, why=None):
+        sys.settrace(None)
+        for x in s.frames: x[0].f_trace = None
+        if why: s.put({'kind': why})
+        s.frames = []
+    def put(s, d):
+        import json
+        text = json.dumps(d, ensure_ascii=False, separators=(',', ':'))
+        s.size += len(text)
+        s.f.write(text + '\n')
+    def call(s, f, event, arg):
+        fn = f.f_code.co_filename
+        if fn not in LINEMAP or f.f_code.co_name[:2] != 'f_': return None
+        s.frames.append([f, 0, LINEMAP[fn][0], None])          # [フレーム, 今の行, 行の対応表, 終わる直前の変数]
+        return s.local
+    def local(s, f, event, arg):
+        if not s.frames or s.frames[-1][0] is not f: return s.local
+        top = s.frames[-1]
+        s.raw += 1
+        if s.raw > 300000: s.stop('limit')
+        elif event == 'line':
+            if f.f_lineno in EXTRA[f.f_code.co_filename]:
+                # このあとローカル変数の場所が片付けられるので、先に値を読んでおく
+                if top[1] and not s.failed: top[3] = s.vars(top[1])
+                return s.local
+            ln = top[2][f.f_lineno - 1]
+            if not ln or ln == top[1]: return s.local
+            s.failed = False
+            if top[1]: s.step('line', top[1], ln)
+            else: s.step('call' if len(s.frames) > 1 else 'start', s.frames[-2][1] if len(s.frames) > 1 else 0, ln)
+            top[1] = ln
+        elif event == 'exception':
+            if not s.failed and issubclass(arg[0], ERRS):
+                s.failed = True
+                s.step('error', top[1], 0)
+        elif event == 'return':
+            if s.failed: pass
+            elif len(s.frames) == 1: s.step('end', top[1], 0)
+            else:
+                y = PYFUNC.get(f.f_code.co_name)
+                t = y.ty.base if y else None
+                s.step('return', top[1], 0, None if t is None or t.k in ('void', 'valist') or arg is None else display(arg, t))
+            if s.frames: s.frames.pop()
+        return s.local
+    def step(s, kind, line, nxt, value=None):
+        s.n += 1
+        d = {'kind': kind, 'line': line, 'next': nxt, 'frames': s.frames[-1][3] or s.vars(nxt or line)}
+        if value is not None: d['value'] = value[:120]
+        if s.text: d['out'], s.text = s.text.encode('latin-1', 'replace').decode('utf-8', 'replace')[:2000], ''
+        s.put(d)
+        if s.n >= 2000 or s.size > 4000000: s.stop('limit')
+    def vars(s, here):
+        live, g = [], globals()
+        for k, (f, now, m, _) in enumerate(s.frames):
+            if k == len(s.frames) - 1: now = here
+            fn, name, loc = f.f_code.co_filename, f.f_code.co_name, f.f_locals
+            got = {}
+            for y in DBG.get((fn, name), []):
+                if y.kind != 'var' or y.ty.vla or y.ty.k == 'valist' or y.name[:1] == '(' or not y.line <= now <= y.last: continue
+                if y.inmem and y.off is not None:
+                    if not y.glob and 'fp' not in loc: continue
+                    a = y.off + (0 if y.glob else loc['fp'])
+                elif y.glob or y.py in loc: a = None
+                elif y.line < now: got[y.name] = [y, None, None]; continue
+                else: continue
+                got[y.name] = [y, a, None if a is not None else (g if y.glob else loc).get(y.py)]
+            live.append((PYNAMES.get(name, name[2:]), got, now))
+        top = {}
+        if s.frames:
+            for y in DBG[s.frames[0][0].f_code.co_filename, ''].values():
+                if y.kind == 'var' and y.glob and not y.lib and not y.ty.vla and y.ty.k != 'valist' and y.py:
+                    top[y.name] = [y, y.off if y.inmem else None, None if y.inmem else g.get(y.py)]
+        if top: live.insert(0, ('', top, 0))
+        if len(live) > 8: live = live[:2] + live[-6:]
+        places = [(a, sz(y.ty), y.name, y.ty) for _, got, _ in live for y, a, _ in got.values() if a is not None]
+        r = []
+        for name, got, now in live:
+            vs = []
+            for n, (y, a, v) in list(got.items())[:40]:
+                try:
+                    if a is not None: text = peek(a, y.ty, 0)
+                    elif v is None: text = '(未初期化)'
+                    else: text = display(v, y.ty)
+                    if y.ty.k == 'ptr' and y.ty.base.k != 'func' and not ischar(y.ty.base):
+                        if a is not None and '未初期化' not in text: v = ld_ptr(a)
+                        if v: text = s.target(v, places) or s.heap(v, y.ty.base) or text
+                    # 宣言の行をまだ実行していない
+                    if '未初期化' in text and y.line == now: continue
+                except (CRun, ArithmeticError, LookupError, TypeError, ValueError): text = '?'
+                vs.append([n, text if len(text) <= 160 else text[:156] + ' ...', str(tname(y.ty))])
+            r.append([name, vs])
+        return r
+    def heap(s, v, t):
+        """malloc した場所の中身"""
+        b = MEM.blocks.get(v)
+        n = b[0] // sz(t) if b and t.k not in ('void', 'func') and sz(t) else 0
+        if not n: return None
+        r = [peek(v + i * sz(t), t, 1) for i in range(min(n, 20))]
+        return '→ ' + (r[0] if n == 1 else '{' + ', '.join(r) + (', ...' if n > 20 else '') + '}')
+    def target(s, v, places):
+        """ポインタが指す変数の名前"""
+        for a, n, name, t in places:
+            if not a <= v < a + n: continue
+            while t.k == 'array' and sz(t.base):
+                name += '[%d]' % ((v - a) // sz(t.base))
+                a += (v - a) // sz(t.base) * sz(t.base)
+                t = t.base
+            return '→ ' + name
+        return None
+TRACE = [None]
+PYFUNC = {}       # Python の関数名 -> C の関数
+
 def lastframe(e):
     tb, last = e.__traceback__, None
     while tb:
@@ -3054,6 +3185,9 @@ def run_source(src, args, opts, state=None):
     ret = 0
     try:
         ns['_top']()
+        if opts.get('trace'):
+            TRACE[0] = Trace(opts['trace'])
+            TRACE[0].start()
         if main and main.defined:
             a = []
             if main.ty.params:
@@ -3065,10 +3199,14 @@ def run_source(src, args, opts, state=None):
                     st_ptr(t + 8 * i, x)
                 a = [len(av), t, 0][:len(main.ty.params)]
             ret = ns['f_main'](*a) or 0
-    except CExit as e: ret = e.code
+    except CExit as e:
+        if TRACE[0]: TRACE[0].stop('exit')
+        ret = e.code
     except ERRS as e:
+        if TRACE[0]: TRACE[0].stop()
         report(e)
         ret = 130 if isinstance(e, KeyboardInterrupt) else 1
+    if TRACE[0]: TRACE[0].stop()
     flush()
     for k, f in FILES.items():
         if k > 3: f.f.close()
@@ -3218,6 +3356,7 @@ def main():
     while argv and argv[0].startswith('--'):
         o = argv.pop(0)[2:]
         if o == 'report' and argv: REPORT['items'], REPORT['path'] = [], argv.pop(0)
+        elif o == 'trace' and argv: opts['trace'] = argv.pop(0)        # エディタ用: 1 行ごとの変数の値を書き出す
         elif o == 'live': globals()['TTY'] = True       # エディタ用: 端末でなくても 1 行ごとに表示する
         elif o == 'json':
             REPORT['items'], REPORT['quiet'] = [], True
