@@ -1,0 +1,59 @@
+import sys
+from dataclasses import dataclass
+
+@dataclass
+class P:
+    """if x:
+    for y in z:
+    """
+    x: int = 0
+
+    @property
+    def d(self):
+        return self.x
+
+def f(a,
+      b=2):
+    return (a +
+            b)
+
+text = """
+if a:
+"""
+data = {
+    "a": 1,
+    "b": [1, 2],
+}
+match data:
+    case {"a": 1}:
+        print("one")
+    case _:
+        print("other")
+if f(1) and \
+        f(2):
+    print("x")
+elif f(3):
+    print("y")
+else:
+    print("z")
+try:
+    with open("x") as g:
+        for l in g:
+            print(l)
+except (OSError,
+        ValueError) as e:
+    print(e)
+else:
+    pass
+finally:
+    print("fin")
+if data: print("one line")
+for i in range(2): print(i)
+else:
+    print("done")
+async def co():
+    try:
+        pass
+    except Exception:
+        raise
+print(f"{data}", text)

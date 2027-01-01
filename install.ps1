@@ -32,6 +32,7 @@ function Set-UserPath([bool]$Remove) {
 }
 if ($Uninstall) {
     if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe -Force }
+    if (Test-Path -LiteralPath "$exe.old") { Remove-Item -LiteralPath "$exe.old" -Force -ErrorAction SilentlyContinue }
     if ($isDefault -and -not $NoPath) { Set-UserPath $true }
     if ($isDefault -and -not $NoShortcut -and (Test-Path -LiteralPath $link)) {
         $shell = New-Object -ComObject WScript.Shell
@@ -98,4 +99,4 @@ if ($isDefault -and -not $NoShortcut) {
 }
 Write-Host "Installed: $exe"
 Write-Host 'Start from the Start menu or run the installed executable.'
-Write-Host 'Re-run this installer after git pull to update.'
+Write-Host 'Re-run this installer after git pull to update, or use the update button in the app.'

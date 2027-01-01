@@ -132,7 +132,17 @@ while total < 3:
 `}
 	var wg sync.WaitGroup
 	sem := make(chan int, 4)
+	list := [][2]string{}
 	for l, c := range src {
+		list = append(list, [2]string{l, c})
+		more, e := os.ReadFile("tests/step/" + l + ".txt")
+		if e != nil {
+			t.Fatal(e)
+		}
+		list = append(list, [2]string{l, strings.ReplaceAll(string(more), "\r\n", "\n")})
+	}
+	for _, x := range list {
+		l, c := x[0], x[1]
 		if _, e := exec.LookPath(tool[l]); e != nil {
 			continue
 		}
@@ -140,7 +150,7 @@ while total < 3:
 			s, e := stepCode(l, c, i+1)
 			line := strings.Split(c, "\n")[i]
 			if e != nil {
-				if !strings.HasPrefix(e.Error(), "main 内") {
+				if !strings.HasPrefix(e.Error(), "main 内") && e != errMiddle {
 					t.Errorf("%s %d %q: %v", l, i+1, line, e)
 				}
 				continue
@@ -167,8 +177,27 @@ while total < 3:
 	wg.Wait()
 }
 
+// Only these lines are in the middle of a statement.
+func TestMostLinesCanBeChosen(t *testing.T) {
+	for l, most := range map[string]int{"c": 2, "java": 11, "go": 6, "py": 14} {
+		b, e := os.ReadFile("tests/step/" + l + ".txt")
+		if e != nil {
+			t.Fatal(e)
+		}
+		c, n := strings.ReplaceAll(string(b), "\r\n", "\n"), 0
+		for i := range strings.Split(strings.TrimSpace(c), "\n") {
+			if _, e := stepCode(l, c, i+1); e == errMiddle {
+				n++
+			}
+		}
+		if n > most {
+			t.Errorf("%s: %d lines refused, at most %d expected", l, n, most)
+		}
+	}
+}
+
 func TestMiddleOfAStatement(t *testing.T) {
-	if _, e := stepCode("c", "int main(void) {\n    int a[2] = {1,\n        2};\n    return 0;\n}\n", 2); e == nil || !strings.Contains(e.Error(), "文の途中") {
+	if _, e := stepCode("c", "int main(void) {\n    printf(\"%d\",\n        2);\n    return 0;\n}\n", 2); e == nil || !strings.Contains(e.Error(), "途中です") {
 		t.Fatal(e)
 	}
 }

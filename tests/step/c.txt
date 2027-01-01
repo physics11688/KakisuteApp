@@ -1,0 +1,71 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define MAX 3
+typedef struct {
+    char name[10];
+    int age;
+} Person;
+enum { A, B };
+int add(int a, int b)
+{
+    return a + b;
+}
+int main(void)
+{
+    int a[] = {
+        1, 2,
+        3
+    };
+    Person p = { "x", 3 };
+    struct node {
+        int v;
+        struct node *next;
+    };
+    struct node *head = NULL;
+    int i, n = 0;
+    char c = '{';
+    const char *s = "a\
+b";
+    for (i = 0; i < MAX; i++)
+    {
+        struct node *q = malloc(sizeof *q);
+        q->v = i;
+        q->next = head;
+        head = q;
+    }
+    if (n == 0)
+        printf("zero\n");
+    else if (n == 1)
+        printf("one\n");
+    else
+        printf("many\n");
+    do
+    {
+        n++;
+    }
+    while (n < 3);
+    do
+        n--;
+    while (n > 0);
+    switch (n)
+    {
+    case A:
+    {
+        int z = 1;
+        n += z;
+    }
+    case B:
+        break;
+    }
+    while (head != NULL) {
+        struct node *t = head->next;
+        free(head);
+        head = t;
+    }
+    goto end;
+    printf("%d%s%c%d", p.age, s, c,
+           add(a[0], 1));
+end:
+    return 0;
+}

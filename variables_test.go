@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,5 +99,31 @@ func TestOtherTabsCanBeImported(t *testing.T) {
 		if writeModules(t.TempDir(), "Kakisute_code.py", map[string]string{name: ""}) == nil {
 			t.Fatal(name)
 		}
+	}
+}
+
+// How a program ended is told rightly, also when the record notices it late.
+func TestHowTheRecordEnds(t *testing.T) {
+	if !hasPython() {
+		t.Skip("python is not installed")
+	}
+	for code, want := range map[string]string{
+		"def f():\n    try:\n        return 1/0\n    finally:\n        print('x')\nf()\n":  "error 3",
+		"with open(__file__) as f:\n    y = 1/0\n":                                         "error 2",
+		"it = iter([])\nx = next(it)\n":                                                    "error 2",
+		"import sys\ndef f():\n    sys.exit(3)\nf()\n":                                     "exit 0",
+		"def r(n):\n    return r(n + 1)\nr(0)\n":                                           "limit 0",
+		"def f():\n    try:\n        int('a')\n    except ValueError: return 5\nx = f()\n": "end 5",
+	} {
+		_, steps := record(t, "py", code, 30*time.Second)
+		last := steps[len(steps)-1]
+		if got := last.Kind + " " + strconv.Itoa(last.Line); got != want {
+			t.Errorf("%q: %s, want %s", code, got, want)
+		}
+	}
+	start := time.Now()
+	record(t, "py", "a = [[[[1] * 30 for _ in range(20)] for _ in range(20)] for _ in range(20)]\nfor i in range(900):\n    i\n", 60*time.Second)
+	if d := time.Since(start); d > 20*time.Second {
+		t.Error("a big list makes the record slow:", d)
 	}
 }

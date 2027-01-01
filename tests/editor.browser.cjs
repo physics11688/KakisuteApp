@@ -321,6 +321,15 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   page.once("dialog",d=>d.accept());await page.locator('[aria-label="util.py を閉じる"]').click();assert.deepEqual(await names(),open.filter(x=>x!=="util.py"));assert.match(await source.inputValue(),/twice\(None\)/);
   page.on("dialog",d=>d.accept());while((await names()).length>1)await page.locator(".tab.on .tab-close").click();
   await page.locator(".tab.on .tab-close").click();assert.deepEqual(await names(),["program.py"]);
+  // A new version: offered, built and opened (GitHub and the build are made up).
+  const wanted=[];
+  await page.route("**/api/update*",r=>{wanted.push(r.request().method());return r.fulfill({json:r.request().method()==="POST"?"9.9.9":{current:"1.1.0",latest:"9.9.9",notes:"- よくなりました\n- <b>はやい</b>",available:true}})});
+  await page.route("**/api/restart",r=>{wanted.push("restart");return r.fulfill({json:true})});
+  await page.reload();await page.locator("#update").click();
+  assert.match(await page.locator("#updateText").innerText(),/9\.9\.9/);assert.deepEqual(await page.locator("#updateNotes li").allInnerTexts(),["よくなりました","<b>はやい</b>"]);
+  await page.locator("#updateGo").click();await page.waitForFunction(()=>document.querySelector("#updateGo").textContent==="開き直す");
+  await page.locator("#updateGo").click();await page.waitForFunction(()=>document.querySelector("#updateText").textContent.includes("このタブは閉じて"));
+  assert.deepEqual(wanted,["GET","POST","restart"]);
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();
