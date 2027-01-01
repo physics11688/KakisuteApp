@@ -66,7 +66,7 @@ test("conversions, escapes and headers",()=>{
  assert.equal(at(main('printf("%%‸")')).r,null);assert.equal(at(main('puts("%‸")')).r,null);
  assert.ok(at(main('printf("a\\‸")')).names[0].startsWith("\\n"));
  assert.equal(at(main('printf("abc‸")')).r,null);assert.equal(at("// printf(\"%‸").r,null);
- assert.equal(at("#inc‸").accept("#include <stdio.h>").text,"#include <stdio.h>");
+ assert.equal(at("#inc‸").accept("#include <stdio.h>").text,"#include <stdio.h>\n");
  assert.equal(at("#include <ma‸").accept("#include <math.h>").text,"#include <math.h>");
  assert.equal(at("#include <ma‸>\n").accept("#include <math.h>").text,"#include <math.h>\n");
  assert.ok(!at("#include <stdio.h>\n#‸").names.includes("#include <stdio.h>"));

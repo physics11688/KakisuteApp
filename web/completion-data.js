@@ -611,6 +611,7 @@ java:[
 go:[
  snippet("main","main 最初に動く場所","最初に動く関数","func main() {\n\t|\n}"),
  snippet("package","プログラムの全体の形","package から main まで 見本","package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"«こんにちは»\")\n}"),
+ snippet("表示","画面に表示","文字を表示する","fmt.Println(\"«こんにちは»\")","go:fmt"),
  snippet("println","画面に表示","fmt.Println を入れる","fmt.Println(|)","go:fmt"),
  snippet("printf","形を決めて表示","%d は整数、%s は文字列、%v はなんでも","fmt.Printf(\"答えは%d\\n\", «x»)","go:fmt"),
  snippet("for","for くり返し","決まった回数くり返す","for i := 0; i < «10»; i++ {\n\t\n}"),
@@ -631,6 +632,13 @@ go:[
  snippet("struct","構造体を作る","いくつかの値をまとめる type","type «Person» struct {\n\tName string\n\tAge  int\n}"),
  snippet("dice","さいころ","1から6のランダムな数 random","«dice» := rand.Intn(6) + 1","go:math/rand")
 ]};
+// Small whole programs.
+snippets.py.push(
+ snippet("greet","入力して答える","名前を聞いて、あいさつする",'name = input("«名前は？»")\nprint("こんにちは、" + name + "さん")'),
+ snippet("janken","じゃんけん","コンピューターとじゃんけんをする",'hands = ["グー", "チョキ", "パー"]\nme = int(input("0:グー 1:チョキ 2:パー "))\nyou = random.randint(0, 2)\nprint("相手は", hands[you])\nif me == you:\n    print("あいこ")\nelif (me - you) % 3 == 2:\n    print("勝ち！")\nelse:\n    print("負け")',[["random"]]),
+ snippet("kuku","九九の表","くり返しの中で、くり返す","for a in range(1, 10):\n    for b in range(1, 10):\n        print(a * b, end=\"\\t\")\n    print()"),
+ snippet("average","合計と平均","点数のリストから計算する",'scores = [«80, 65, 92»]\nprint("合計", sum(scores))\nprint("平均", sum(scores) / len(scores))')
+);
 // print and input themselves come before the blocks built on them.
 for(const row of snippets.py)if(/^(print|input)/.test(row.name))row.after=true;
 for(const row of snippets.go)if(row.java){row.path=row.java.slice(3);delete row.java}

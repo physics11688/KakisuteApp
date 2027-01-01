@@ -158,7 +158,7 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b:=indexPage();w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
  if name=="icon.svg"&&len(editionIcon)>0{b=editionIcon}
  if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)

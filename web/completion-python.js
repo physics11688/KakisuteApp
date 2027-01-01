@@ -182,7 +182,7 @@ const python=[
  snippet("while","while ずっと","止めるまでくり返す","while True:\n    |"),
  snippet("if","if もし","条件で分ける","if «条件»:\n    "),
  snippet("if","if / else","もし〜なら、そうでなければ","if «条件»:\n    pass\nelse:\n    pass"),
- snippet("def","def 関数","自分の命令を作る","def «名前»():\n    "),
+ snippet("def","def 関数","自分の命令を作る","def «hello»():\n    "),
  snippet("class","class クラス","部品の設計図を作る","class «Name»:\n    def __init__(self):\n        pass"),
  snippet("try","try エラー対策","エラーが起きても続ける","try:\n    |\nexcept:\n    print(\"エラー\")")
 ];
@@ -198,10 +198,19 @@ const arduino=[
  snippet("rainbow","カラーLEDを光らせる","NeoPixelのLEDテープ 色","strip = NeoPixel(«6», 8)\nstrip[0] = (50, 0, 0)\nstrip[1] = (0, 50, 0)\nstrip[2] = (0, 0, 50)\nstrip.write()",[["neopixel","NeoPixel"]]),
  snippet("temperature","温度と湿度","DHT11で温度と湿度を測る センサー","while True:\n    data = sensor.dht11(«2»)\n    print(\"温度\", data[0], \"湿度\", data[1])\n    sleep_ms(2000)",[["sensor"],MS]),
  snippet("distance","距離を測る","超音波センサーで距離を測る","while True:\n    print(sensor.distance(«7», 8), \"cm\")\n    sleep_ms(300)",[["sensor"],MS]),
+ snippet("dice","サイコロ","ボタンを押すと1〜6の数を出す","button = Pin(«2», Pin.IN, Pin.PULL_UP)\nwhile True:\n    if button.value() == 0:\n        dice = ticks_ms() % 6 + 1\n        print(dice)\n        sleep_ms(500)\n    sleep_ms(20)",[PIN,["time","ticks_ms"],MS]),
  snippet("clock","時計","インターネットで時計を合わせて表示する 時刻 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect()\ntime.sync()\nnow = time.localtime()\nprint(now[3], \"時\", now[4], \"分\")",[["network"],["time"]]),
  snippet("wifi","Wi-Fiにつなぐ","ルーターへ接続する 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect(\"«Wi-Fiの名前»\", \"パスワード\")\nprint(wifi.ifconfig()[0])",[["network"]]),
  snippet("wifisaved","登録したWi-Fiにつなぐ","書き込み・Wi-Fi で登録したルーターへ接続する 無線","wifi = network.WLAN(network.STA_IF)\nwifi.active(True)\nwifi.connect()\nprint(wifi.ifconfig()[0])",[["network"]]),
  snippet("web","Webページを公開","スマホから開けるページを作る 無線 サーバー","ap = network.WLAN(network.AP_IF)\nap.active(True)\nap.start_ap(\"«MyArduino»\", \"password123\")\nprint(ap.ifconfig()[0])\napp = Server(80)\ndef home():\n    return \"<h1>Hello</h1>\"\napp.route(\"/\", home)\napp.run()",[["network"],["webserver","Server"]])
+];
+// For Python on the computer.
+const desk=[
+ snippet("greet","入力して答える","名前を聞いて、あいさつする",'name = input("«名前は？»")\nprint("こんにちは、" + name + "さん")'),
+ snippet("guess","数当てゲーム","1から100までの数を当てる",'answer = randint(1, «100»)\nwhile True:\n    guess = int(input("数は？"))\n    if guess == answer:\n        print("あたり！")\n        break\n    elif guess < answer:\n        print("もっと大きい")\n    else:\n        print("もっと小さい")',[["random","randint"]]),
+ snippet("janken","じゃんけん","コンピューターとじゃんけんをする",'hands = ["グー", "チョキ", "パー"]\nme = int(input("0:グー 1:チョキ 2:パー "))\nyou = randint(0, 2)\nprint("相手は", hands[you])\nif me == you:\n    print("あいこ")\nelif (me - you) % 3 == 2:\n    print("勝ち！")\nelse:\n    print("負け")',[["random","randint"]]),
+ snippet("kuku","九九の表","くり返しの中で、くり返す","for a in range(1, 10):\n    for b in range(1, 10):\n        print(a * b, end=\"\\t\")\n    print()"),
+ snippet("average","合計と平均","点数のリストから計算する",'scores = [«80, 65, 92»]\nprint("合計", sum(scores))\nprint("平均", sum(scores) / len(scores))')
 ];
 const others={
  java:[snippet("for","for くり返し","決まった回数くり返す","for (int i = 0; i < «10»; i++) {\n    \n}"),snippet("while","while くり返し","条件が成り立つ間くり返す","while («条件») {\n    \n}"),snippet("if","if もし","条件で分ける","if («条件») {\n    \n}"),snippet("sout","画面に表示","println を入れる","System.out.println(|);")],
@@ -210,8 +219,11 @@ const others={
 // Names worth offering before they are imported.
 const autoImports={
  uno:[...modules.machine.map(x=>["machine",x.name]),...["sleep_ms","sleep","ticks_ms","ticks_diff"].map(x=>["time",x]),["webserver","Server"],["neopixel","NeoPixel"],...["matrix","music","sensor","math","network","requests","socket","bluetooth"].map(x=>[x])],
- py:[["random","randint"],["random","choice"],["time","sleep"],["math","sqrt"],...["math","random","time","os","sys","json"].map(x=>[x])]
+ py:[["random","randint"],["random","choice"],["time","sleep"],["math","sqrt"],...["math","random","time","datetime","turtle","os","sys","json"].map(x=>[x])]
 };
-const api={table,value,snippet,builtins,modules,moduleHelp,constants,types,results,values,snippets:{py:python,uno:[...arduino,...python],...others},autoImports};
+// What a beginner connects first, written out. See completion-guide.js.
+const parts={led:"Pin(13, Pin.OUT)",button:"Pin(2, Pin.IN, Pin.PULL_UP)",servo:"Servo(9)",sensor:"ADC(14)",pwm:"PWM(9)",strip:"NeoPixel(6, 8)"};
+const partModules={machine:["Pin","ADC","PWM","Servo"],neopixel:["NeoPixel"]};
+const api={parts,partModules,table,value,snippet,builtins,modules,moduleHelp,constants,types,results,values,snippets:{py:[...desk,...python],uno:[...arduino,...python],...others},autoImports};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.KakisutePython=api;
 })(globalThis);

@@ -2,6 +2,7 @@
 // Small, offline completion engine. No execution of user code.
 (function(root){
 let smart=typeof module!=="undefined"&&module.exports?require("./completion-python.js"):root.KakisutePython;
+const guide=typeof module!=="undefined"&&module.exports?require("./completion-guide.js"):root.KakisuteGuide;
 const isPython=lang=>lang==="py"||lang==="uno";
 const table=(rows,kind="関数")=>rows.trim().split("\n").filter(Boolean).map(row=>{
  const [name,signature="",description="",detail=""]=row.trim().split("|");
@@ -67,7 +68,15 @@ function typeOfName(lang,code,name,depth=0){
  for(const m of code.matchAll(new RegExp("(?:^|[\\n:;])[ \\t]*"+escapeRE(name)+"[ \\t]*=(?!=)[ \\t]*([^\\n]*)","gu")))found=typeOf(lang,code,m[1].trim(),depth+1)||found;
  return found;
 }
+// The same in the words of completion-guide.js.
+function kindOfName(lang,code,name,at){
+ if(lang!=="py")return typeOfName(lang,code,name);
+ const type=T.show(lang,T.reader(lang,code,lex).typeOfName(name,at))||"",base=type.match(/^\w*/)[0];
+ return base==="int"||base==="float"?"数":base;
+}
 function typeOf(lang,code,expr,depth=0){
+ const method=expr.match(/["'\])]\.(\w+)\([^()]*\)\s*(?:#.*)?$/)?.[1],made=smart.results;
+ if(method)return method!=="get"&&Object.hasOwn(made,method)?made[method]:"";
  if(/^(?:\[|list\s*\()/.test(expr))return "list";
  if(/^(?:\{|dict\s*\()/.test(expr))return "dict";
  if(/^(?:["']|str\s*\()/.test(expr))return "str";
@@ -78,7 +87,7 @@ function typeOf(lang,code,expr,depth=0){
   const original=call[1]?call[2]:code.match(new RegExp("\\b(\\w+)\\s+as\\s+"+escapeRE(call[2])+"\\b"))?.[1]??call[2];
   // d.get() is not requests.get().
   if(original==="get"&&call[1]&&!/requests\.$/.test(call[1]))return "";
-  return lang==="uno"&&Object.hasOwn(smart.results,original)?smart.results[original]:"";
+  return Object.hasOwn(made,original)?made[original]:"";
  }
  const name=expr.match(/^[\p{L}_][\p{L}\p{N}_.]*(?=\s*(?:#|$))/u)?.[0];
  return name?typeOfName(lang,code,name,depth+1):"";
@@ -86,11 +95,14 @@ function typeOf(lang,code,expr,depth=0){
 function resolve(lang,chain,code,at=code.length){
  if(typed(lang)){const rows=typedMembers(lang,chain,code,at);if(rows.length||lang!=="go")return rows}
  const all=members[lang]||{};
- if(Object.hasOwn(all,chain))return all[chain];
+ // A variable of the same name hides a module that is not imported: sensor = ADC(14).
+ const hidden=isPython(lang)&&!new RegExp("^[ \\t]*import[ \\t][^\\n]*\\b"+escapeRE(chain)+"\\b","m").test(code)&&typeOfName(lang,code,chain);
+ if(!hidden&&Object.hasOwn(all,chain))return all[chain];
  const first=chain.split(".")[0],tail=chain.slice(first.length);
  if(isPython(lang)){
   for(const m of code.matchAll(/^\s*import\s+([\w.]+)\s+as\s+(\w+)/gm))if(m[2]===first&&Object.hasOwn(all,m[1]+tail))return all[m[1]+tail];
   const type=typeOfName(lang,code,chain);
+  if(type==="Pin"&&/\bIN\b/.test([...code.matchAll(new RegExp("^[ \\t]*"+escapeRE(chain)+"[ \\t]*=(?!=)([^\\n#]*)","gmu"))].at(-1)?.[1]||""))return smart.types.Pin.filter(x=>x.name==="value"||x.name==="irq");
   if(type)return typeMembers(lang,code,type);
   // A function's parameter, for example: offer what any part can do.
   if(lang==="uno"&&!tail&&!Object.hasOwn(smart.modules,first)&&new RegExp("[(,]\\s*"+escapeRE(first)+"\\s*[,)=]").test(code)){
@@ -170,11 +182,14 @@ function globals(lang,code,keywords,caret){
 const japanese=/[\u3040-\u30ff\u3400-\u9fff]/;
 function match(row,word){
  const name=row.name;
- if(!word||name.startsWith(word))return 0;
+ if(!word||name.startsWith(word)||row.alias?.startsWith(word)||word.length>3&&row.alias&&word.startsWith("rand"))return 0;
  const low=name.toLowerCase(),typed=word.toLowerCase();
  if(low.startsWith(typed))return 1;
  if(low.includes("."+typed))return 1;
- if(japanese.test(word))return (row.label||"").includes(word)?1:(row.description||"").includes(word)?2:null;
+ if(japanese.test(word)){const read=guide.reads(row,word,true);return read!==null?1+read:(row.label||"").includes(word)?1:(row.description||"").includes(word)?2:null}
+ return letters(low,typed)??(guide.reads(row,word,false)===null?null:5);
+}
+function letters(low,typed){
  if(typed.length<2)return null;
  if(low.split("_").slice(1).some(part=>part.startsWith(typed)))return 2;
  if(low[0]!==typed[0])return null;
@@ -293,8 +308,10 @@ function argumentValues(lang,code,caret){
 function complete(lang,code,caret,keywords=[],force=false){
  const prefix=code.slice(0,caret),state=lex(prefix,lang);
  const spot=typed(lang)?typedContext(lang,code,caret,state):undefined;
- if(spot===null||state.inside&&lang!=="c"&&!spot)return null;
- const source=spot?.code||code; // f"{x}": the inside of { } as code
+ // In an f-string the names between { } are code.
+ const format=state.inside&&(lang==="py"?!!spot&&!spot.rows:lang==="uno"&&smart.parts.formats&&guide.inFormat(prefix));
+ if(spot===null||state.inside&&lang!=="c"&&!spot&&!format)return null;
+ const source=spot?.code||code;
  let start=caret,end=caret;
  while(start>0&&idPart.test(code[start-1]))start--;
  while(end<code.length&&idPart.test(code[end]))end++;
@@ -305,7 +322,11 @@ function complete(lang,code,caret,keywords=[],force=false){
   word=spot.word;start=spot.start;if(!state.inside)end=Math.max(end,caret);else end=caret;pool=spot.rows;chain="";
   if(!word&&!force&&!state.inside&&!spot.eager&&!/^\s*import\s/.test(prefix.slice(prefix.lastIndexOf("\n")+1)))return null;
  }else if(spot?.more&&!chain)extra=spot.more.filter(x=>match(x,word)!==null);
- if(!pool&&isPython(lang)){
+ if(format&&!chain&&!word){
+  const vars=guide.variables(lex(code,lang).masked,code,x=>kindOfName(lang,code,x,caret),caret);
+  return vars.length?{start,end,passive:true,rows:vars.reverse().slice(0,9).map(x=>({name:x.name,signature:"",description:"変数の中身を入れる",detail:"",kind:"変数",call:false}))}:null;
+ }
+ if(!pool&&isPython(lang)&&!format){
   const place=pythonContext(lang,code,caret);
   if(place){word=place.word;pool=place.rows}
   else{
@@ -313,6 +334,16 @@ function complete(lang,code,caret,keywords=[],force=false){
    if(value){
     extra=value.rows.filter(x=>match(x,value.word)!==null&&x.name!==value.word).map(x=>({...x,first:true}));
     if(extra.length&&(!value.word||/^\d|\./.test(value.word))){start=value.start;word=value.word;pool=[]}
+   }
+  }
+  if(!pool&&!chain&&!extra.length){
+   const next=guide.next({lang,code,caret,masked:lex(code,lang).masked,smart,typeOfName:x=>kindOfName(lang,code,x,caret),force});
+   if(next&&next.word===word){
+    if(!word&&(next.specific||force)){
+     const more=force?globals(lang,code,keywords,start).filter(x=>x.name!==word).sort((a,b)=>Number(a.kind==="識別子")-Number(b.kind==="識別子")).slice(0,30):[];
+     return {start,end,rows:[...next.rows,...more],passive:true};
+    }
+    extra=next.rows;
    }
   }
   if(!pool&&/^\s*(?:def|class|for)\s+[\p{L}\p{N}_]*$/u.test(prefix.slice(prefix.lastIndexOf("\n")+1)))return null; // naming something new
@@ -332,9 +363,14 @@ function complete(lang,code,caret,keywords=[],force=false){
   if(skip)pool=pool.filter(x=>!skip.has(x.name));
   if(lang!=="c"&&!chain&&word&&/^[ \t]*$/.test(prefix.slice(prefix.lastIndexOf("\n")+1,start)))extra=[...extra,...snippets(lang)];
  }
+ // An input in a condition: the whole comparison.
+ if(chain&&pool.some(x=>x.name==="value")&&!pool.some(x=>x.name==="on")&&/^[ \t]*(?:if|elif|while)\b/.test(prefix.slice(prefix.lastIndexOf("\n")+1))&&!code.slice(end).split("\n",1)[0].trim())
+  extra=[["0","押されている（PULL_UPのとき）"],["1","押されていない"]].map(([x,text])=>({name:"value() == "+x,signature:"",description:text,detail:"",kind:"つぎの候補",call:false,insert:"value() == "+x+":\n    |",first:true}));
  const next=code.slice(end),usable=x=>force&&!(x.kind==="識別子"&&x.name===word)||x.name!==word||x.insert||x.call&&!/^\s*\(/.test(next);
- const ranked=[];
- for(const row of [...extra,...pool]){const rank=match(row,word);if(rank!==null&&usable(row))ranked.push({row,rank})}
+ const ranked=[],seen=new Set();
+ for(const row of [...extra,...pool]){
+  const key=(row.label||row.name)+(row.kind==="ひな形"?" ":"");if(seen.has(key))continue;const rank=match(row,word);if(rank!==null&&usable(row)){seen.add(key);ranked.push({row,rank})}
+ }
  if(!ranked.length&&word.length>=3&&/^[\p{L}_]/u.test(word))for(const row of pool)if(row.kind!=="識別子"&&nearly(row.name,word))ranked.push({row,rank:4});
  const given=new Set(["メンバー","ヘッダ","前処理","変換指定","特殊文字"]);
  const order=x=>x.first||given.has(x.kind)?0:x.kind==="ひな形"?(x.after?3.5:1):x.kind==="変数"||x.kind==="設定"?2:x.signature?3:4;
@@ -344,7 +380,7 @@ function complete(lang,code,caret,keywords=[],force=false){
 }
 // The whole edit for a chosen Python candidate or ready-made block.
 function acceptEdit(lang,code,start,end,row){
- const line=code.slice(code.lastIndexOf("\n",start-1)+1,start),indent=line.match(/^[ \t]*/)[0];
+ const line=code.slice(code.lastIndexOf("\n",start-1)+1,start),indent=row.dedent??line.match(/^[ \t]*/)[0];
  const called=/^\s*\(/.test(code.slice(end));
  let text=row.insert??row.name;
  if(row.insert===undefined&&row.call&&!called)text+=/\(\)$/.test(row.signature)?"()|":"(|)";
@@ -353,6 +389,7 @@ function acceptEdit(lang,code,start,end,row){
  if(from<0)from=to=text.length;
  else if(text[from]==="|"){text=text.slice(0,from)+text.slice(from+1);to=from}
  else{to=text.indexOf("»")-1;text=text.replace("«","").replace("»","")}
+ if(row.dedent!==undefined)start-=line.length-indent.length;
  let next=code.slice(0,start)+text+code.slice(end),a=start+from,b=start+to;
  const added=[];
  for(const item of row.imports||[]){
@@ -450,20 +487,49 @@ function missingGoImport(code,path){
 }
 // Enter is a single reversible edit. Ignore delimiters inside comments and
 // string literals; keep the existing whitespace style of the current line.
+// A complete first line of a block, but for its colon.
+function lacksColon(line){
+ const text=line.trim();let depth=0;
+ for(const ch of text){if("([{".includes(ch))depth++;else if(")]}".includes(ch))depth--;if(depth<0||ch===":"&&!depth)return false}
+ if(depth||!/[\p{L}\p{N}_)\]}"']$/u.test(text))return false;
+ if(/^(?:else|try|finally|except(?:\s+[\w.]+(?:\s+as\s+\w+)?)?)$/.test(text))return true;
+ if(/^(?:if|elif|while)[\s(]\s*\S/.test(text))return !/\b(?:and|or|not|in|is|if|lambda)$/.test(text)&&!/(?<![=!<>])=(?!=)/.test(text.replace(/\([^()]*\)/g,""));
+ return /^(?:async\s+)?for\s+.+\s+in\s+\S/.test(text)||/^(?:async\s+)?def\s+[\p{L}_][\p{L}\p{N}_]*\s*\(.*\)$/u.test(text)||/^class\s+[\p{L}_][\p{L}\p{N}_]*(?:\s*\(.*\))?$/u.test(text);
+}
 function newlineEdit(lang,code,start,end=start){
  const pre=code.slice(0,start),line=pre.slice(pre.lastIndexOf("\n")+1);
  const indent=line.match(/^[ \t]*/)[0],unit=indent.includes("\t")?"\t":"    ";
- const masked=lex(pre,lang,true).masked,syntax=masked.slice(masked.lastIndexOf("\n")+1).trimEnd();
+ const masked=lex(pre,lang,true).masked;let syntax=masked.slice(masked.lastIndexOf("\n")+1).trimEnd();
+ // The colon that is so easy to forget.
+ const forgot=isPython(lang)&&start===end&&!code.slice(end).split("\n",1)[0].trim()&&lacksColon(syntax)?":":"";
+ const comment=forgot?line.slice(syntax.length):"";
+ if(forgot)syntax+=":";
  const opener=syntax.slice(-1),closer={"(":")","[":"]","{":"}"}[opener];
  const colon=opener===":"&&(isPython(lang)?/^[ \t]*(?:(?:async\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b|[)\]}])/.test(syntax):/^[ \t]*(?:case\b|default\b)/.test(syntax));
  const more=closer||colon?unit:"";
  const after=code.slice(end),spaces=after.match(/^[ \t]*/)[0];
  const paired=!!closer&&line.trimEnd().endsWith(opener)&&after[spaces.length]===closer;
- const first="\n"+indent+more;
+ const first=forgot+comment+"\n"+indent+more;
+ if(forgot)return {start:start-comment.length,end:end+spaces.length,text:first,caret:first.length};
  return {start,end:end+(paired?spaces.length:0),text:first+(paired?"\n"+indent:""),caret:first.length};
 }
 // A context-aware pair command. Null means leave the ordinary keystroke alone.
 function pairEdit(lang,code,start,end,key){
+ // else: typed inside the block it follows goes one step to the left.
+ if(key===":"&&start===end&&isPython(lang)){
+  const from=code.lastIndexOf("\n",start-1)+1,line=code.slice(from,start),word=line.match(/^([ \t]+)(else|elif|except|finally)\b/);
+  if(!word||code.slice(end).split("\n",1)[0].trim()||lex(code.slice(0,start),lang).inside||!lacksColon(lex(code.slice(0,start),lang,true).masked.slice(from)))return null;
+  const own=/^el/.test(word[2])?/^(?:if|elif|for|while)\b/:/^(?:try|except)\b/;
+  for(const above of lex(code.slice(0,from),lang).masked.split("\n").reverse()){
+   if(!above.trim())continue;
+   const space=above.match(/^[ \t]*/)[0];
+   if(space.length>word[1].length)continue;
+   if(space.length===word[1].length){if(own.test(above.trim()))return null;continue}
+   if(!own.test(above.trim()))return null;
+   const text=space+line.trimStart()+":";return {start:from,end:start,text,caret:text.length};
+  }
+  return null;
+ }
  const pairs={"(":")","[":"]","{":"}",'"':'"',"'":"'"};if(lang==="go")pairs["\x60"]="\x60";
  const close=pairs[key],quoted=!!close&&close===key;
  const pre=code.slice(0,start),state=lex(pre,lang),next=code[end]||"";
@@ -568,6 +634,7 @@ function closest(rows,name){
 }
 // The board tab's names differ between boards: see boards.js.
 function setBoard(data){smart=data;members.uno={...smart.modules,...smart.constants};globalCache=null}
-const engine={setBoard,missingJavaImport,maskLine,findMistake,complete,signature,lookup,missingHeader,missingGoImport,missingPythonImport,acceptEdit,newlineEdit,pairEdit};
+const inText=(lang,code)=>!!lex(code,lang).inside;
+const engine={halfWidth:guide.halfWidth,inText,setBoard,missingJavaImport,maskLine,findMistake,complete,signature,lookup,missingHeader,missingGoImport,missingPythonImport,acceptEdit,newlineEdit,pairEdit};
 if(typeof module!=="undefined"&&module.exports)module.exports=engine;else root.KakisuteCompletion=engine;
 })(globalThis);

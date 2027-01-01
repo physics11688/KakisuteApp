@@ -152,6 +152,8 @@ const snippets=[
  snippet("printf",'printf("…\\n");',"表示して改行する",'printf("«»\\n");',"stdio.h"),
  snippet("printf",'printf("%d\\n", …);',"整数を表示する",'printf("%d\\n", |);',"stdio.h"),
  snippet("scanf",'scanf("%d", &…);',"整数を読む",'scanf("%d", &|);',"stdio.h"),
+ snippet("表示","画面に表示","文字を表示する",'printf("«こんにちは»\\n");',"stdio.h"),
+ snippet("入力","数を入力","変数を作って、キーボードから整数を読む",'int «n»;\nprintf("数は？ ");\nscanf("%d", &n);',"stdio.h"),
  snippet("fgets","1行読む","改行を取りのぞいて読む",'char line[«100»];\nif (fgets(line, sizeof line, stdin)) {\n    line[strcspn(line, "\\n")] = \'\\0\';\n}',"string.h"),
  snippet("for","for くり返し","決まった回数くり返す。Python の for i in range(10)","for (int i = 0; i < «10»; i++) {\n    \n}"),
  snippet("for","for 配列","配列の要素を順に使う","for (int i = 0; i < (int)(sizeof «a» / sizeof a[0]); i++) {\n    \n}"),
@@ -441,7 +443,7 @@ function context(code,caret,start,end,state,lex,force){
   const used=new Set([...code.matchAll(/^[ \t]*#[ \t]*include[ \t]*<([^>\n]+)>/gm)].map(m=>m[1]));
   const text=typed&&!include?typed:"",filter=include?(typed==="include"?"":typed):"";
   const rows=[];
-  if(!text||"include".startsWith(text))for(const [h,d] of headers)if(!used.has(h)&&h.startsWith(filter))rows.push({name:"#include <"+h+">",insert:"#include <"+h+">",signature:"",description:d,detail:"ヘッダ",kind:"ヘッダ",call:false});
+  if(!text||"include".startsWith(text))for(const [h,d] of headers)if(!used.has(h)&&h.startsWith(filter))rows.push({name:"#include <"+h+">",insert:"#include <"+h+">"+(!include&&!code.slice(caret+rest.length).trim()&&!code.slice(caret+rest.length).includes("\n")?"\n":""),signature:"",description:d,detail:"ヘッダ",kind:"ヘッダ",call:false});
   if(!include)for(const [n,i,d] of [["define","#define «NAME» 100","値に名前を付ける"],["ifdef","#ifdef «NAME»\n\n#endif","名前が決めてあるときだけ使う"],["ifndef","#ifndef «NAME»\n\n#endif","名前が決めていないときだけ使う"]])if(n.startsWith(text))rows.push({name:"#"+n,insert:i,signature:"",description:d,detail:"",kind:"前処理",call:false});
   return rows.length?{start:at,end:caret+rest.length,word:"",rows}:null;
  }

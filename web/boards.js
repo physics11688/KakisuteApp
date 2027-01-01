@@ -187,7 +187,7 @@ find|find(文字列)|どこにあるか。なければ-1
 upper|upper()|大文字にする
 lower|lower()|小文字にする`)]
 };
-const results={...base.results,Timer:"Timer",RTC:"RTC",WDT:"WDT",Servo:"Servo",allocate_lock:"Lock",Lock:"Lock",Event:"Event",open:"File",split:"list",sorted:"list",listdir:"list",dumps:"str",connect:"WLAN",replace:"str",strip:"str",join:"str",localtime:"",ifconfig:""};
+const results={...base.results,input:"str",read:"str",readline:"str",strip:"str",Timer:"Timer",RTC:"RTC",WDT:"WDT",Servo:"Servo",allocate_lock:"Lock",Lock:"Lock",Event:"Event",open:"File",split:"list",sorted:"list",listdir:"list",dumps:"str",connect:"WLAN",replace:"str",strip:"str",join:"str",localtime:"",ifconfig:""};
 
 function samplesOf(id){
  const b=boards[id],p=b.use,u=n=>(id.startsWith("pico")?"GP":"GPIO")+n;
@@ -518,7 +518,8 @@ function dataset(id){
   ...(b.radio?[code("wifi","登録したWi-Fiでページを読む","ルーターへ接続する 無線","Webページ"),code("clock","時計","インターネットで時計を合わせて表示する 時刻 無線","時計"),code("web","Webページを公開","スマホから開けるページを作る 無線 サーバー","スマホ")]:[])
  ];
  const auto=[...modules.machine.filter(x=>x.name!=="freq"&&x.name!=="reset").map(x=>["machine",x.name]),...["sleep","sleep_ms","ticks_ms","ticks_diff"].map(x=>["time",x]),["neopixel","NeoPixel"],["servo","Servo"],["random","randint"],...(b.radio?[["webserver","Server"]]:[]),...Object.keys(modules).filter(x=>!["machine","time","servo","neopixel","webserver"].includes(x)).map(x=>[x])];
- const data={...base,builtins,modules,moduleHelp:{...base.moduleHelp,...help},types,results,values,snippets:{...base.snippets,uno:[...ready,...base.snippets.py]},autoImports:{...base.autoImports,uno:auto}};
+ const parts={led:b.ledPin==='"LED"'||!b.rgb?b.led:"Pin("+p.led+", Pin.OUT)",button:"Pin("+p.button+", Pin.IN, Pin.PULL_UP)",servo:"Servo("+p.servo+")",sensor:"ADC(Pin("+b.a+"))",pwm:"PWM(Pin("+p.led+"), freq=1000)",strip:"NeoPixel(Pin("+p.strip+"), 8)",tuple:true,formats:true};
+ const data={...base,parts,partModules:{machine:["Pin","ADC","PWM"],servo:["Servo"],neopixel:["NeoPixel"]},builtins,modules,moduleHelp:{...base.moduleHelp,...help},types,results,values,snippets:{...base.snippets,uno:[...ready,...base.snippets.py]},autoImports:{...base.autoImports,uno:auto}};
  cache.set(id,data);return data;
 }
 const api={boards,keywords,fits,dataset,samples:id=>boards[id]?.pins?samplesOf(id):null};

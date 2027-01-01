@@ -189,6 +189,34 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await source.pressSequentially("led.");
   await page.waitForFunction(()=>/toggle/.test(document.querySelector("#suggest").textContent));
   await page.keyboard.press("Escape");
+  // A whole program from a few letters, Tab and Enter.
+  const offers=async text=>{await page.waitForFunction(t=>!document.querySelector("#suggest").hidden&&document.querySelector("#suggest").textContent.includes(t),text)};
+  const shot=async name=>{if(process.env.KAKISUTE_SHOTS)await page.screenshot({path:process.env.KAKISUTE_SHOTS+"/"+name+".png"})};
+  await source.press("Control+a");await page.keyboard.type("led");await offers("led = Pin(13, Pin.OUT)");await shot("led");
+  await source.press("Tab");await source.press("Enter");await offers("while True:");await shot("next");
+  await source.press("Tab");await offers("led.on()");await source.press("Tab");await source.press("Enter");await offers("sleep_ms(500)");
+  await source.press("Tab");await source.press("Enter");await offers("led.off()");await source.press("Tab");
+  assert.equal(await source.inputValue(),"from machine import Pin\nfrom time import sleep_ms\n\nled = Pin(13, Pin.OUT)\nwhile True:\n    led.on()\n    sleep_ms(500)\n    led.off()");
+  // A condition, and the way up past a list nobody asked for.
+  await source.fill("from machine import Pin\nbtn = Pin(2, Pin.IN, Pin.PULL_UP)\n");await source.press("Control+End");
+  await page.keyboard.type("if ");await offers("btn.value() == 0");await shot("if");
+  await source.press("ArrowUp");assert.equal(await page.locator("#suggest").isHidden(),true);
+  assert.ok(await source.evaluate(el=>el.selectionStart<el.value.lastIndexOf("\n")+1));
+  await source.press("Control+End");await page.keyboard.type("btn.value() == 0");await source.press("Enter");
+  assert.match(await source.inputValue(),/if btn\.value\(\) == 0:\n    $/);
+  await page.keyboard.type("print(1)");await source.press("Enter");await offers("else:");await page.keyboard.type("else:");
+  assert.match(await source.inputValue(),/    print\(1\)\nelse:$/);
+  // Full-width signs typed by the Japanese input; undo brings them back.
+  const session=await page.context().newCDPSession(page);
+  const ime=async text=>{await session.send("Input.imeSetComposition",{text,selectionStart:text.length,selectionEnd:text.length});await session.send("Input.insertText",{text})};
+  await source.press("Control+a");await source.press("Backspace");await ime("ｐｒｉｎ");
+  await page.waitForFunction(()=>document.querySelector("#source").value==="prin");await offers("print()");
+  await source.press("Control+z");assert.equal(await source.inputValue(),"ｐｒｉｎ");
+  await source.press("Control+a");await source.press("Backspace");await ime("ひか");await offers("LEDを点滅");await shot("hika");
+  assert.equal(await source.inputValue(),"ひか");
+  await source.press("Control+a");await page.keyboard.type('x = "');await ime("！");await page.waitForTimeout(50);
+  assert.equal(await source.inputValue(),'x = "！"');
+  await page.keyboard.press("Escape");
   await page.locator('#languages button[data-lang="py"]').click();
   assert.equal(await page.locator("#boardSave").isHidden(),true);
   // C with the built-in interpreter: completion that knows types, and errors with a fix.
