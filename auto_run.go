@@ -195,7 +195,7 @@ func (a *app) autoRun(w http.ResponseWriter, r *http.Request, q request) {
 	j.run(ctx, q.Lang, code, args, false)
 	late := ctx.Err() == context.DeadlineExceeded
 	out, _ := j.snapshot()
-	s := autoResult{State: "done", Output: out, Steps: j.steps, Diagnostics: j.diagnostics}
+	s := autoResult{State: "done", Output: strings.ReplaceAll(out, "\r\n", "\n"), Steps: j.steps, Diagnostics: j.diagnostics}
 	s.Stderr, s.Failure = j.errorSnapshot()
 	broken := s.Failure != "" && (j.tracing && s.Steps == "" || strings.Contains(out, "error: compilation failed") || strings.Contains(out, "# command-line-arguments"))
 	if asks && strings.Contains(s.Stderr, "java.util.NoSuchElementException") {
