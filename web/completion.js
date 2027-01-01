@@ -2,6 +2,7 @@
 // Small, offline completion engine. No execution of user code.
 (function(root){
 let smart=typeof module!=="undefined"&&module.exports?require("./completion-python.js"):root.KakisutePython;
+const guide=typeof module!=="undefined"&&module.exports?require("./completion-guide.js"):root.KakisuteGuide;
 const isPython=lang=>lang==="py"||lang==="uno";
 const table=(rows,kind="関数")=>rows.trim().split("\n").filter(Boolean).map(row=>{
  const [name,signature="",description="",detail=""]=row.trim().split("|");
@@ -30,6 +31,13 @@ pow|pow(base, exp, mod=None)|累乗
 open|open(file, mode='r', encoding=None)|ファイルを開く
 map|map(function, iterable, ...)|関数を適用
 filter|filter(function, iterable)|条件で抽出
+any|any(iterable)|どれか1つでも真か
+all|all(iterable)|全部が真か
+reversed|reversed(seq)|逆順
+bool|bool(x)|真偽値へ変換
+chr|chr(i)|文字番号を文字へ
+ord|ord(c)|文字を文字番号へ
+divmod|divmod(a, b)|商と余り
 isinstance|isinstance(obj, classinfo)|型を判定
 type|type(obj)|型を取得
 help|help(obj)|ヘルプを表示`);
@@ -109,7 +117,31 @@ randint|randint(a, b)|両端を含む整数乱数
 choice|choice(seq)|要素を選ぶ
 shuffle|shuffle(x)|その場で並べ替え
 uniform|uniform(a, b)|一様乱数
+sample|sample(population, k)|重ならないようにいくつか選ぶ
+choices|choices(population, k=1)|重なってもよいので、いくつか選ぶ
 seed|seed(a=None)|乱数の種`),
+ datetime:table(`datetime||日付と時刻。datetime.datetime.now() で今
+date||日付。datetime.date.today() で今日
+timedelta|timedelta(days=0, seconds=0)|時間の長さ`),
+ "datetime.datetime":table(`now|now()|今の日時
+strptime|strptime(text, format)|文字列から日時を作る`),
+ "datetime.date":table(`today|today()|今日の日付`),
+ turtle:table(`forward|forward(distance)|前へ進む
+backward|backward(distance)|後ろへ下がる
+left|left(angle)|左へ回る（度）
+right|right(angle)|右へ回る（度）
+circle|circle(radius)|円をかく
+goto|goto(x, y)|その場所へ動く
+color|color(name)|線の色。"red" など
+pensize|pensize(width)|線の太さ
+penup|penup()|ペンを上げる（線をかかない）
+pendown|pendown()|ペンを下ろす（線をかく）
+begin_fill|begin_fill()|ここから塗りつぶす
+end_fill|end_fill()|ここまでを塗りつぶす
+speed|speed(n)|動く速さ。0が最速
+hideturtle|hideturtle()|カメを隠す
+Turtle|Turtle()|カメを1匹作る
+done|done()|最後に書く。窓を開いたままにする`),
  os:table(`getcwd|getcwd()|現在の作業ディレクトリ
 listdir|listdir(path='.')|ディレクトリ一覧
 mkdir|mkdir(path)|ディレクトリを作る
@@ -158,7 +190,23 @@ startswith|startswith(prefix)|先頭一致
 endswith|endswith(suffix)|末尾一致
 lower|lower()|小文字へ
 upper|upper()|大文字へ
-format|format(*args, **kwargs)|書式化`)
+format|format(*args, **kwargs)|書式化
+count|count(sub)|いくつ含まれるか
+isdigit|isdigit()|数字だけか
+isalpha|isalpha()|文字だけか
+title|title()|単語の先頭を大文字へ
+zfill|zfill(width)|左を0で埋める
+center|center(width)|中央にそろえる`),
+ set:table(`add|add(x)|追加する
+remove|remove(x)|削除する
+discard|discard(x)|あれば削除する
+union|union(other)|両方を合わせた集合
+intersection|intersection(other)|両方にあるもの`),
+ File:table(`read|read()|全部読む
+readline|readline()|1行読む
+readlines|readlines()|全部の行をリストで読む
+write|write(text)|書く
+close|close()|閉じる`)
  },
  java:{
  System:table(`out||標準出力
@@ -210,6 +258,7 @@ toString|toString(int i)|文字列へ変換`),
  Arrays:table(`sort|sort(int[] a)|配列をソート
 toString|toString(int[] a)|配列の文字列表現`)
  }};
+members.py.Turtle=members.py.turtle.filter(x=>x.name!=="Turtle"&&x.name!=="done");
 members.java["System.err"]=members.java["System.out"];
 members.java.List=members.java.ArrayList;
 const goMembers={"fmt":[{"name":"Println","signature":"Println(a ...any) (n int, err error)","description":"値を表示し改行する","detail":"fmt","kind":"関数","call":true},{"name":"Print","signature":"Print(a ...any) (n int, err error)","description":"値を表示する","detail":"fmt","kind":"関数","call":true},{"name":"Printf","signature":"Printf(format string, a ...any) (n int, err error)","description":"書式付き出力","detail":"fmt","kind":"関数","call":true},{"name":"Sprintf","signature":"Sprintf(format string, a ...any) string","description":"書式付き文字列を作る","detail":"fmt","kind":"関数","call":true},{"name":"Scan","signature":"Scan(a ...any) (n int, err error)","description":"標準入力から値を読み取る","detail":"fmt","kind":"関数","call":true},{"name":"Scanln","signature":"Scanln(a ...any) (n int, err error)","description":"標準入力から値を読み取る","detail":"fmt","kind":"関数","call":true},{"name":"Scanf","signature":"Scanf(format string, a ...any) (n int, err error)","description":"書式に従って入力する","detail":"fmt","kind":"関数","call":true},{"name":"Errorf","signature":"Errorf(format string, a ...any) error","description":"エラー値を作る","detail":"fmt","kind":"関数","call":true}],"math":[{"name":"Sqrt","signature":"Sqrt(x float64) float64","description":"平方根","detail":"math","kind":"関数","call":true},{"name":"Pow","signature":"Pow(x, y float64) float64","description":"累乗","detail":"math","kind":"関数","call":true},{"name":"Sin","signature":"Sin(x float64) float64","description":"正弦（ラジアン）","detail":"math","kind":"関数","call":true},{"name":"Cos","signature":"Cos(x float64) float64","description":"余弦（ラジアン）","detail":"math","kind":"関数","call":true},{"name":"Tan","signature":"Tan(x float64) float64","description":"正接","detail":"math","kind":"関数","call":true},{"name":"Abs","signature":"Abs(x float64) float64","description":"絶対値","detail":"math","kind":"関数","call":true},{"name":"Floor","signature":"Floor(x float64) float64","description":"切り下げ","detail":"math","kind":"関数","call":true},{"name":"Ceil","signature":"Ceil(x float64) float64","description":"切り上げ","detail":"math","kind":"関数","call":true},{"name":"Round","signature":"Round(x float64) float64","description":"丸める","detail":"math","kind":"関数","call":true},{"name":"Log","signature":"Log(x float64) float64","description":"自然対数","detail":"math","kind":"関数","call":true},{"name":"Exp","signature":"Exp(x float64) float64","description":"指数関数","detail":"math","kind":"関数","call":true},{"name":"Pi","signature":"","description":"円周率","detail":"math","kind":"定数","call":false},{"name":"E","signature":"","description":"自然対数の底","detail":"math","kind":"定数","call":false}],"strings":[{"name":"Split","signature":"Split(s, sep string) []string","description":"文字列を分割","detail":"strings","kind":"関数","call":true},{"name":"Join","signature":"Join(elems []string, sep string) string","description":"文字列を連結","detail":"strings","kind":"関数","call":true},{"name":"Contains","signature":"Contains(s, substr string) bool","description":"部分文字列を含むか","detail":"strings","kind":"関数","call":true},{"name":"ReplaceAll","signature":"ReplaceAll(s, old, new string) string","description":"すべて置換","detail":"strings","kind":"関数","call":true},{"name":"TrimSpace","signature":"TrimSpace(s string) string","description":"前後の空白を除く","detail":"strings","kind":"関数","call":true},{"name":"ToUpper","signature":"ToUpper(s string) string","description":"大文字に変換","detail":"strings","kind":"関数","call":true},{"name":"ToLower","signature":"ToLower(s string) string","description":"小文字に変換","detail":"strings","kind":"関数","call":true},{"name":"HasPrefix","signature":"HasPrefix(s, prefix string) bool","description":"先頭一致","detail":"strings","kind":"関数","call":true},{"name":"Repeat","signature":"Repeat(s string, count int) string","description":"文字列を繰り返す","detail":"strings","kind":"関数","call":true},{"name":"Fields","signature":"Fields(s string) []string","description":"空白で分割","detail":"strings","kind":"関数","call":true}],"strconv":[{"name":"Atoi","signature":"Atoi(s string) (int, error)","description":"文字列を整数へ変換","detail":"strconv","kind":"関数","call":true},{"name":"Itoa","signature":"Itoa(i int) string","description":"整数を文字列へ変換","detail":"strconv","kind":"関数","call":true},{"name":"ParseFloat","signature":"ParseFloat(s string, bitSize int) (float64, error)","description":"文字列を実数へ変換","detail":"strconv","kind":"関数","call":true},{"name":"ParseInt","signature":"ParseInt(s string, base, bitSize int) (int64, error)","description":"文字列を整数へ変換","detail":"strconv","kind":"関数","call":true},{"name":"FormatFloat","signature":"FormatFloat(f float64, fmt byte, prec, bitSize int) string","description":"実数を文字列へ変換","detail":"strconv","kind":"関数","call":true}],"os":[{"name":"Args","signature":"","description":"コマンドライン引数","detail":"os","kind":"定数","call":false},{"name":"Stdin","signature":"","description":"標準入力","detail":"os","kind":"定数","call":false},{"name":"Stdout","signature":"","description":"標準出力","detail":"os","kind":"定数","call":false},{"name":"ReadFile","signature":"ReadFile(name string) ([]byte, error)","description":"ファイルを読む","detail":"os","kind":"関数","call":true},{"name":"WriteFile","signature":"WriteFile(name string, data []byte, perm FileMode) error","description":"ファイルへ書く","detail":"os","kind":"関数","call":true},{"name":"Open","signature":"Open(name string) (*File, error)","description":"ファイルを開く","detail":"os","kind":"関数","call":true},{"name":"Exit","signature":"Exit(code int)","description":"終了する","detail":"os","kind":"関数","call":true},{"name":"Getenv","signature":"Getenv(key string) string","description":"環境変数を読む","detail":"os","kind":"関数","call":true}],"time":[{"name":"Now","signature":"Now() Time","description":"現在時刻","detail":"time","kind":"関数","call":true},{"name":"Sleep","signature":"Sleep(d Duration)","description":"指定時間待つ","detail":"time","kind":"関数","call":true},{"name":"Since","signature":"Since(t Time) Duration","description":"経過時間","detail":"time","kind":"関数","call":true},{"name":"Second","signature":"","description":"1秒","detail":"time","kind":"定数","call":false},{"name":"Millisecond","signature":"","description":"1ミリ秒","detail":"time","kind":"定数","call":false},{"name":"Minute","signature":"","description":"1分","detail":"time","kind":"定数","call":false}],"rand":[{"name":"Intn","signature":"Intn(n int) int","description":"0以上n未満の整数乱数","detail":"math/rand","kind":"関数","call":true},{"name":"Float64","signature":"Float64() float64","description":"0以上1未満の実数乱数","detail":"math/rand","kind":"関数","call":true},{"name":"Shuffle","signature":"Shuffle(n int, swap func(i, j int))","description":"順序をランダム化","detail":"math/rand","kind":"関数","call":true}],"sort":[{"name":"Ints","signature":"Ints(x []int)","description":"整数スライスを昇順に並べ替える","detail":"sort","kind":"関数","call":true},{"name":"Strings","signature":"Strings(x []string)","description":"文字列を並べ替える","detail":"sort","kind":"関数","call":true},{"name":"Slice","signature":"Slice(x any, less func(i, j int) bool)","description":"指定条件で並べ替える","detail":"sort","kind":"関数","call":true}],"bufio":[{"name":"NewScanner","signature":"NewScanner(r io.Reader) *Scanner","description":"入力を行などに分けて読む","detail":"bufio","kind":"関数","call":true},{"name":"NewReader","signature":"NewReader(rd io.Reader) *Reader","description":"バッファ付き入力を作る","detail":"bufio","kind":"関数","call":true},{"name":"NewWriter","signature":"NewWriter(w io.Writer) *Writer","description":"バッファ付き出力を作る","detail":"bufio","kind":"関数","call":true}],"errors":[{"name":"New","signature":"New(text string) error","description":"エラーを作る","detail":"errors","kind":"関数","call":true},{"name":"Is","signature":"Is(err, target error) bool","description":"エラーが一致するか","detail":"errors","kind":"関数","call":true}],"json":[{"name":"Marshal","signature":"Marshal(v any) ([]byte, error)","description":"JSONへ変換","detail":"encoding/json","kind":"関数","call":true},{"name":"Unmarshal","signature":"Unmarshal(data []byte, v any) error","description":"JSONを読み取る","detail":"encoding/json","kind":"関数","call":true}],"utf8":[{"name":"RuneCountInString","signature":"RuneCountInString(s string) int","description":"文字（ルーン）の数を数える","detail":"unicode/utf8","kind":"関数","call":true},{"name":"ValidString","signature":"ValidString(s string) bool","description":"UTF-8として正しいか","detail":"unicode/utf8","kind":"関数","call":true}]};
@@ -251,16 +300,21 @@ function classRows(lang,code,name){
  }
  return [...rows.values()];
 }
+const pyResults={input:"str",str:"str",list:"list",dict:"dict",set:"set",sorted:"list",open:"File",split:"list",readlines:"list",read:"str",readline:"str",replace:"str",strip:"str",upper:"str",lower:"str",join:"str",keys:"list",values:"list",listdir:"list",sample:"list",choices:"list",Turtle:"Turtle"};
 function typeMembers(lang,code,type){return classRows(lang,code,type)??(lang==="uno"?smart.types:members[lang])[type]??[]}
 // The kind of value a name holds, from its last assignment. Never runs code.
 function typeOfName(lang,code,name,depth=0){
  if(depth>4)return "";
  if(name==="self")return [...code.matchAll(/^class\s+([\p{L}_][\p{L}\p{N}_]*)/gmu)].at(-1)?.[1]??"";
  let found="";
+ const file=lang==="py"&&code.match(new RegExp("\\bwith\\s+open\\(.*\\)\\s+as\\s+"+escapeRE(name)+"\\b"));
+ if(file)found="File";
  for(const m of code.matchAll(new RegExp("(?:^|[\\n:;])[ \\t]*"+escapeRE(name)+"[ \\t]*=(?!=)[ \\t]*([^\\n]*)","gu")))found=typeOf(lang,code,m[1].trim(),depth+1)||found;
  return found;
 }
 function typeOf(lang,code,expr,depth=0){
+ const method=expr.match(/["'\])]\.(\w+)\([^()]*\)\s*(?:#.*)?$/)?.[1],made=lang==="uno"?smart.results:pyResults;
+ if(method)return method!=="get"&&Object.hasOwn(made,method)?made[method]:"";
  if(/^(?:\[|list\s*\()/.test(expr))return "list";
  if(/^(?:\{|dict\s*\()/.test(expr))return "dict";
  if(/^(?:["']|str\s*\()/.test(expr))return "str";
@@ -271,18 +325,21 @@ function typeOf(lang,code,expr,depth=0){
   const original=call[1]?call[2]:code.match(new RegExp("\\b(\\w+)\\s+as\\s+"+escapeRE(call[2])+"\\b"))?.[1]??call[2];
   // d.get() is not requests.get().
   if(original==="get"&&call[1]&&!/requests\.$/.test(call[1]))return "";
-  return lang==="uno"&&Object.hasOwn(smart.results,original)?smart.results[original]:"";
+  return Object.hasOwn(made,original)?made[original]:"";
  }
  const name=expr.match(/^[\p{L}_][\p{L}\p{N}_.]*(?=\s*(?:#|$))/u)?.[0];
  return name?typeOfName(lang,code,name,depth+1):"";
 }
 function resolve(lang,chain,code){
  const all=members[lang]||{};
- if(Object.hasOwn(all,chain))return all[chain];
+ // A variable of the same name hides a module that is not imported: sensor = ADC(14).
+ const hidden=isPython(lang)&&!new RegExp("^[ \\t]*import[ \\t][^\\n]*\\b"+escapeRE(chain)+"\\b","m").test(code)&&typeOfName(lang,code,chain);
+ if(!hidden&&Object.hasOwn(all,chain))return all[chain];
  const first=chain.split(".")[0],tail=chain.slice(first.length);
  if(isPython(lang)){
   for(const m of code.matchAll(/^\s*import\s+([\w.]+)\s+as\s+(\w+)/gm))if(m[2]===first&&Object.hasOwn(all,m[1]+tail))return all[m[1]+tail];
   const type=typeOfName(lang,code,chain);
+  if(type==="Pin"&&/\bIN\b/.test([...code.matchAll(new RegExp("^[ \\t]*"+escapeRE(chain)+"[ \\t]*=(?!=)([^\\n#]*)","gmu"))].at(-1)?.[1]||""))return smart.types.Pin.filter(x=>x.name==="value"||x.name==="irq");
   if(type)return typeMembers(lang,code,type);
   // A function's parameter, for example: offer what any part can do.
   if(lang==="uno"&&!tail&&!Object.hasOwn(smart.modules,first)&&new RegExp("[(,]\\s*"+escapeRE(first)+"\\s*[,)=]").test(code)){
@@ -302,7 +359,7 @@ function resolve(lang,chain,code){
  }
  return [];
 }
-const moduleNames=lang=>Object.keys(lang==="uno"?smart.modules:members.py).filter(x=>!x.includes(".")&&!["list","dict","str"].includes(x));
+const moduleNames=lang=>Object.keys(lang==="uno"?smart.modules:members.py).filter(x=>!x.includes(".")&&!["list","dict","str","set","File","Turtle"].includes(x));
 let globalCache=null;
 function globals(lang,code,keywords){
  const key=(keywords||[]).join(" ");
@@ -348,11 +405,14 @@ function globals(lang,code,keywords){
 const japanese=/[\u3040-\u30ff\u3400-\u9fff]/;
 function match(row,word){
  const name=row.name;
- if(!word||name.startsWith(word))return 0;
+ if(!word||name.startsWith(word)||row.alias?.startsWith(word)||word.length>3&&row.alias&&word.startsWith("rand"))return 0;
  const low=name.toLowerCase(),typed=word.toLowerCase();
  if(low.startsWith(typed))return 1;
  if(low.includes("."+typed))return 1;
- if(japanese.test(word))return (row.label||"").includes(word)?1:(row.description||"").includes(word)?2:null;
+ if(japanese.test(word)){const read=guide.reads(row,word,true);return read!==null?1+read:(row.label||"").includes(word)?1:(row.description||"").includes(word)?2:null}
+ return letters(low,typed)??(guide.reads(row,word,false)===null?null:5);
+}
+function letters(low,typed){
  if(typed.length<2)return null;
  if(low.split("_").slice(1).some(part=>part.startsWith(typed)))return 2;
  if(low[0]!==typed[0])return null;
@@ -425,15 +485,52 @@ function argumentValues(lang,code,caret){
   return x.name.startsWith("Pin.")?{...x,imports:[["machine","Pin"]]}:x;
  })};
 }
+// C: the lines that begin with #.
+const headers=table(`stdio.h||表示と入力（printf、scanf）
+stdlib.h||乱数、変換、メモリー（rand、atoi）
+string.h||文字列（strlen、strcmp）
+math.h||数学（sqrt、pow）
+time.h||時刻（time）
+ctype.h||文字の種類（isdigit）
+stdbool.h||true と false`,"ヘッダ");
+// The % marks inside the text of printf and scanf.
+const marks=table(`%d||整数（int）
+%f||小数（float、double）
+%lf||小数（double）。scanf で使う
+%s||文字列（char の配列）
+%c||1文字（char）
+%.2f||小数を、小数点より下2けたで
+%3d||整数を、3けたの幅でそろえる
+%%||％ の文字そのもの`,"書式");
+function cFormat(prefix,caret){
+ const m=prefix.slice(prefix.lastIndexOf("\n")+1).match(/\b(?:f|s)?(printf|scanf)\s*\(\s*(?:\w+\s*,\s*)?"(?:[^"\\]|\\.)*?((?<!%)(?:%%)*)(%[\d.l]*)$/);
+ if(!m)return null;
+ const rows=marks.filter(x=>x.name.startsWith(m[3])&&x.name!==m[3]&&(m[1]==="printf"?x.name!=="%lf":/^%(?:d|f|lf|s|c)$/.test(x.name)));
+ return rows.length?{start:caret-m[3].length,end:caret,rows:rows.map(x=>({...x,insert:x.name}))}:null;
+}
+function cDirective(prefix,code,caret){
+ const line=prefix.slice(prefix.lastIndexOf("\n")+1);let m;
+ const fit=(word,rows,end)=>{rows=rows.filter(x=>x.name.startsWith(word)&&x.name!==word);return rows.length?{start:caret-word.length,end,rows}:null};
+ if(m=line.match(/^\s*#\s*(\w*)$/))return fit(m[1],[...headers.map(x=>({...x,name:"include <"+x.name+">",label:"#include <"+x.name+">",insert:"include <"+x.name+">\n"})),{name:"define",label:"#define",description:"名前に値をつける",signature:"",detail:"",kind:"",call:false,insert:"define «MAX» 100"}],caret);
+ if(m=line.match(/^\s*#\s*include\s*<([\w.]*)$/)){const close=code[caret]===">"?1:0;return fit(m[1],headers.map(x=>({...x,insert:x.name+">"})),caret+close)}
+ return null;
+}
 function complete(lang,code,caret,keywords=[],force=false){
  const prefix=code.slice(0,caret),state=lex(prefix,lang);
- if(state.inside)return null;
+ // In an f-string the names between { } are code.
+ const format=state.inside&&(lang==="py"||lang==="uno"&&smart.parts.formats)&&guide.inFormat(prefix);
+ if(state.inside&&!format)return lang==="c"?cFormat(prefix,caret)||cDirective(prefix,code,caret):null;
+ if(lang==="c"){const directive=cDirective(prefix,code,caret);if(directive)return directive}
  let start=caret,end=caret;
  while(start>0&&idPart.test(code[start-1]))start--;
  while(end<code.length&&idPart.test(code[end]))end++;
  let word=code.slice(start,caret),pool=null,extra=[];
  const chain=prefix.slice(0,start).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\.$/u)?.[1];
- if(isPython(lang)){
+ if(format&&!chain){
+  const vars=guide.variables(lex(code,lang).masked,code,x=>typeOfName(lang,code,x),caret);
+  if(!word)return vars.length?{start,end,passive:true,rows:vars.reverse().slice(0,9).map(x=>({name:x.name,signature:"",description:"変数の中身を入れる",detail:"",kind:"変数",call:false}))}:null;
+ }
+ else if(isPython(lang)){
   const place=pythonContext(lang,code,caret);
   if(place){word=place.word;pool=place.rows}
   else{
@@ -441,6 +538,16 @@ function complete(lang,code,caret,keywords=[],force=false){
    if(value){
     extra=value.rows.filter(x=>match(x,value.word)!==null&&x.name!==value.word).map(x=>({...x,first:true}));
     if(extra.length&&(!value.word||/^\d|\./.test(value.word))){start=value.start;word=value.word;pool=[]}
+   }
+  }
+  if(!pool&&!chain&&!extra.length){
+   const next=guide.next({lang,code,caret,masked:lex(code,lang).masked,smart,typeOfName:x=>typeOfName(lang,code,x),force});
+   if(next&&next.word===word){
+    if(!word&&(next.specific||force)){
+     const more=force?globals(lang,code,keywords).filter(x=>x.name!==word).sort((a,b)=>Number(a.kind==="識別子")-Number(b.kind==="識別子")).slice(0,30):[];
+     return {start,end,rows:[...next.rows,...more],passive:true};
+    }
+    extra=next.rows;
    }
   }
   if(!pool&&/^\s*(?:def|class|for)\s+[\p{L}\p{N}_]*$/u.test(prefix.slice(prefix.lastIndexOf("\n")+1)))return null; // naming something new
@@ -451,9 +558,14 @@ function complete(lang,code,caret,keywords=[],force=false){
   pool=chain?resolve(lang,chain,code):globals(lang,code,keywords);
   if(!chain&&word&&/^[ \t]*$/.test(prefix.slice(prefix.lastIndexOf("\n")+1,start)))extra=[...extra,...(smart.snippets[lang]||[])];
  }
+ // An input in a condition: the whole comparison.
+ if(chain&&pool.some(x=>x.name==="value")&&!pool.some(x=>x.name==="on")&&/^[ \t]*(?:if|elif|while)\b/.test(prefix.slice(prefix.lastIndexOf("\n")+1))&&!code.slice(end).split("\n",1)[0].trim())
+  extra=[["0","押されている（PULL_UPのとき）"],["1","押されていない"]].map(([x,text])=>({name:"value() == "+x,signature:"",description:text,detail:"",kind:"つぎの候補",call:false,insert:"value() == "+x+":\n    |",first:true}));
  const next=code.slice(end),usable=x=>force&&!(x.kind==="識別子"&&x.name===word)||x.name!==word||x.insert||x.call&&!/^\s*\(/.test(next);
- const ranked=[];
- for(const row of [...extra,...pool]){const rank=match(row,word);if(rank!==null&&usable(row))ranked.push({row,rank})}
+ const ranked=[],seen=new Set();
+ for(const row of [...extra,...pool]){
+  const key=(row.label||row.name)+(row.kind==="ひな形"?" ":"");if(seen.has(key))continue;seen.add(key);const rank=match(row,word);if(rank!==null&&usable(row))ranked.push({row,rank});
+ }
  if(!ranked.length&&word.length>=3)for(const row of pool)if(row.kind!=="識別子"&&nearly(row.name,word))ranked.push({row,rank:4});
  const order=x=>x.first?0:x.kind==="ひな形"?1:x.kind==="変数"||x.kind==="設定"?2:x.signature?3:4;
  ranked.sort((a,b)=>a.rank-b.rank||Number(a.row.name!==word)-Number(b.row.name!==word)||order(a.row)-order(b.row)||(a.row.first&&b.row.first||chain&&isPython(lang)||a.row.kind==="ひな形"&&b.row.kind==="ひな形"?0:a.row.name.localeCompare(b.row.name)));
@@ -462,7 +574,7 @@ function complete(lang,code,caret,keywords=[],force=false){
 }
 // The whole edit for a chosen Python candidate or ready-made block.
 function acceptEdit(lang,code,start,end,row){
- const line=code.slice(code.lastIndexOf("\n",start-1)+1,start),indent=line.match(/^[ \t]*/)[0];
+ const line=code.slice(code.lastIndexOf("\n",start-1)+1,start),indent=row.dedent??line.match(/^[ \t]*/)[0];
  const called=/^\s*\(/.test(code.slice(end));
  let text=row.insert??row.name;
  if(row.insert===undefined&&row.call&&!called)text+=/\(\)$/.test(row.signature)?"()|":"(|)";
@@ -471,6 +583,7 @@ function acceptEdit(lang,code,start,end,row){
  if(from<0)from=to=text.length;
  else if(text[from]==="|"){text=text.slice(0,from)+text.slice(from+1);to=from}
  else{to=text.indexOf("»")-1;text=text.replace("«","").replace("»","")}
+ if(row.dedent!==undefined)start-=line.length-indent.length;
  let next=code.slice(0,start)+text+code.slice(end),a=start+from,b=start+to;
  const added=[];
  for(const item of row.imports||[]){
@@ -478,6 +591,13 @@ function acceptEdit(lang,code,start,end,row){
   next=next.slice(0,edit.offset)+edit.text+next.slice(edit.offset);
   if(edit.offset<=a){a+=edit.text.length;b+=edit.text.length}
   added.push(item.at(-1));
+ }
+ // What ready-made C and Go need at the top.
+ const top=row.insert!==undefined&&(lang==="c"&&/\b(?:printf|scanf)\(/.test(text)?missingHeader(next,"stdio.h"):lang==="go"&&/\bfmt\./.test(text)?missingGoImport(next,"fmt"):null);
+ if(top){
+  next=next.slice(0,top.offset)+top.text+next.slice(top.offset);
+  if(top.offset<=a){a+=top.text.length;b+=top.text.length}
+  added.push(lang==="c"?"stdio.h":"fmt");
  }
  return {text:next,start:a,end:b,added};
 }
@@ -551,20 +671,49 @@ function missingGoImport(code,path){
 }
 // Enter is a single reversible edit. Ignore delimiters inside comments and
 // string literals; keep the existing whitespace style of the current line.
+// A complete first line of a block, but for its colon.
+function lacksColon(line){
+ const text=line.trim();let depth=0;
+ for(const ch of text){if("([{".includes(ch))depth++;else if(")]}".includes(ch))depth--;if(depth<0||ch===":"&&!depth)return false}
+ if(depth||!/[\p{L}\p{N}_)\]}"']$/u.test(text))return false;
+ if(/^(?:else|try|finally|except(?:\s+[\w.]+(?:\s+as\s+\w+)?)?)$/.test(text))return true;
+ if(/^(?:if|elif|while)[\s(]\s*\S/.test(text))return !/\b(?:and|or|not|in|is|if|lambda)$/.test(text)&&!/(?<![=!<>])=(?!=)/.test(text.replace(/\([^()]*\)/g,""));
+ return /^(?:async\s+)?for\s+.+\s+in\s+\S/.test(text)||/^(?:async\s+)?def\s+[\p{L}_][\p{L}\p{N}_]*\s*\(.*\)$/u.test(text)||/^class\s+[\p{L}_][\p{L}\p{N}_]*(?:\s*\(.*\))?$/u.test(text);
+}
 function newlineEdit(lang,code,start,end=start){
  const pre=code.slice(0,start),line=pre.slice(pre.lastIndexOf("\n")+1);
  const indent=line.match(/^[ \t]*/)[0],unit=indent.includes("\t")?"\t":"    ";
- const masked=lex(pre,lang,true).masked,syntax=masked.slice(masked.lastIndexOf("\n")+1).trimEnd();
+ const masked=lex(pre,lang,true).masked;let syntax=masked.slice(masked.lastIndexOf("\n")+1).trimEnd();
+ // The colon that is so easy to forget.
+ const forgot=isPython(lang)&&start===end&&!code.slice(end).split("\n",1)[0].trim()&&lacksColon(syntax)?":":"";
+ const comment=forgot?line.slice(syntax.length):"";
+ if(forgot)syntax+=":";
  const opener=syntax.slice(-1),closer={"(":")","[":"]","{":"}"}[opener];
  const colon=opener===":"&&(isPython(lang)?/^[ \t]*(?:(?:async\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b|[)\]}])/.test(syntax):/^[ \t]*(?:case\b|default\b)/.test(syntax));
  const more=closer||colon?unit:"";
  const after=code.slice(end),spaces=after.match(/^[ \t]*/)[0];
  const paired=!!closer&&line.trimEnd().endsWith(opener)&&after[spaces.length]===closer;
- const first="\n"+indent+more;
+ const first=forgot+comment+"\n"+indent+more;
+ if(forgot)return {start:start-comment.length,end:end+spaces.length,text:first,caret:first.length};
  return {start,end:end+(paired?spaces.length:0),text:first+(paired?"\n"+indent:""),caret:first.length};
 }
 // A context-aware pair command. Null means leave the ordinary keystroke alone.
 function pairEdit(lang,code,start,end,key){
+ // else: typed inside the block it follows goes one step to the left.
+ if(key===":"&&start===end&&isPython(lang)){
+  const from=code.lastIndexOf("\n",start-1)+1,line=code.slice(from,start),word=line.match(/^([ \t]+)(else|elif|except|finally)\b/);
+  if(!word||code.slice(end).split("\n",1)[0].trim()||lex(code.slice(0,start),lang).inside||!lacksColon(lex(code.slice(0,start),lang,true).masked.slice(from)))return null;
+  const own=/^el/.test(word[2])?/^(?:if|elif|for|while)\b/:/^(?:try|except)\b/;
+  for(const above of lex(code.slice(0,from),lang).masked.split("\n").reverse()){
+   if(!above.trim())continue;
+   const space=above.match(/^[ \t]*/)[0];
+   if(space.length>word[1].length)continue;
+   if(space.length===word[1].length){if(own.test(above.trim()))return null;continue}
+   if(!own.test(above.trim()))return null;
+   const text=space+line.trimStart()+":";return {start:from,end:start,text,caret:text.length};
+  }
+  return null;
+ }
  const pairs={"(":")","[":"]","{":"}",'"':'"',"'":"'"};if(lang==="go")pairs["\x60"]="\x60";
  const close=pairs[key],quoted=!!close&&close===key;
  const pre=code.slice(0,start),state=lex(pre,lang),next=code[end]||"";
@@ -645,6 +794,7 @@ function closest(rows,name){
 }
 // The board tab's names differ between boards: see boards.js.
 function setBoard(data){smart=data;members.uno={...smart.modules,...smart.constants};globalCache=null}
-const engine={setBoard,maskLine,findMistake,complete,signature,lookup,missingHeader,missingGoImport,missingPythonImport,acceptEdit,newlineEdit,pairEdit};
+const inText=(lang,code)=>!!lex(code,lang).inside;
+const engine={halfWidth:guide.halfWidth,inText,setBoard,maskLine,findMistake,complete,signature,lookup,missingHeader,missingGoImport,missingPythonImport,acceptEdit,newlineEdit,pairEdit};
 if(typeof module!=="undefined"&&module.exports)module.exports=engine;else root.KakisuteCompletion=engine;
 })(globalThis);

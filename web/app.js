@@ -295,19 +295,31 @@ function complete(force=true){
   if(row.description){const desc=document.createElement("span");desc.className="desc";desc.textContent=row.description;button.append(desc)}
   button.addEventListener("mousedown",e=>e.preventDefault());button.addEventListener("click",()=>acceptCompletion(i));button.addEventListener("mouseenter",()=>{selected=i;for(const [n,el] of Array.from(popup.children).entries())el.setAttribute("aria-selected",String(n===i))});popup.append(button);
  }
- popup.hidden=false;choose(0);placePopups();updateSignature();
+ popup.hidden=false;popup.scrollTop=0;choose(0);placePopups();updateSignature();
+}
+// Full-width letters and signs outside text and comments are slips of the Japanese input.
+function narrow(typed){
+ const plain=typed&&engine.halfWidth(typed);if(!plain)return;
+ // After the history has recorded what was typed, so that undo can bring it back.
+ setTimeout(()=>{
+  const at=src.selectionStart,from=at-typed.length;
+  if(composing||at!==src.selectionEnd||src.value.slice(from,at)!==typed||engine.inText(lang,src.value.slice(0,from)))return;
+  replace(plain,from,at);position();updateSignature();scheduleCompletion();
+ },0);
 }
 function scheduleCompletion(){clearTimeout(suggestionTimer);if(!composing&&!accepting&&!restoringHistory){complete(false)}}
-src.addEventListener("input",e=>{remember();if(!composing){highlight();hideCompletion();updateSignature();if(!e.isComposing&&/^(insertText|deleteContentBackward|deleteContentForward)$/.test(e.inputType||""))scheduleCompletion()}});src.addEventListener("scroll",()=>{syncScroll();placePopups()});src.addEventListener("click",()=>{position();hideCompletion();updateSignature()});src.addEventListener("keyup",e=>{position();if(!composing&&["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){hideCompletion();updateSignature()}else if(!composing)updateSignature()});src.addEventListener("blur",()=>{hideCompletion();hint.hidden=true});src.addEventListener("compositionstart",()=>{composing=true;hideCompletion();hint.hidden=true;src.classList.add("composing")});src.addEventListener("compositionend",()=>{composing=false;src.classList.remove("composing");highlight();remember();updateSignature();scheduleCompletion()});window.addEventListener("resize",placePopups);
+src.addEventListener("input",e=>{remember();if(!composing){highlight();hideCompletion();updateSignature();if(!e.isComposing&&e.inputType==="insertText")narrow(e.data);if(!e.isComposing&&/^(insertText|deleteContentBackward|deleteContentForward)$/.test(e.inputType||""))scheduleCompletion()}});src.addEventListener("scroll",()=>{syncScroll();placePopups()});src.addEventListener("click",()=>{position();hideCompletion();updateSignature()});src.addEventListener("keyup",e=>{position();if(!composing&&["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){hideCompletion();updateSignature()}else if(!composing)updateSignature()});src.addEventListener("blur",()=>{hideCompletion();hint.hidden=true});src.addEventListener("compositionstart",()=>{composing=true;hideCompletion();hint.hidden=true;src.classList.add("composing")});src.addEventListener("compositionend",e=>{composing=false;src.classList.remove("composing");narrow(e.data);highlight();remember();updateSignature();scheduleCompletion()});window.addEventListener("resize",placePopups);
 src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;const a=src.selectionStart,b=src.selectionEnd,s=src.value;const line=s.slice(0,a).split("\n").at(-1),indent=line.match(/^\s*/)[0];
  if(!popup.hidden&&completion){
+  // Nobody asked for this list: the way up stays free.
+  if(completion.passive&&e.key==="ArrowUp"&&selected===0){hideCompletion();return}
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();choose(selected+(e.key==="ArrowDown"?1:-1));return}
   if(e.key==="Tab"&&!e.shiftKey){e.preventDefault();acceptCompletion();return}
   if(["Enter","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown"].includes(e.key))hideCompletion();
  }
  if(e.key==="Escape"){hideCompletion();hint.hidden=true;return}
  if(e.key==="Tab"){e.preventDefault();replace(" ".repeat(4-(line.length%4)));return}
- if(e.key==="Enter"){e.preventDefault();hideCompletion();const edit=engine.newlineEdit(lang,s,a,b);replace(edit.text,edit.start,edit.end,edit.caret);return}
+ if(e.key==="Enter"){e.preventDefault();hideCompletion();const edit=engine.newlineEdit(lang,s,a,b);replace(edit.text,edit.start,edit.end,edit.caret);if(isPython(lang))scheduleCompletion();return}
  const pair=engine.pairEdit(lang,s,a,b,e.key);
  if(pair){
   e.preventDefault();hideCompletion();
@@ -316,7 +328,7 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
   trackEdit(()=>{replace(pair.text,pair.start,pair.end,pair.caret);if(pair.selection)src.setSelectionRange(pair.start+pair.selection[0],pair.start+pair.selection[1],src.selectionDirection)});
   position();updateSignature();return
  }
- if(e.key==="Backspace"&&a===b&&a>0&&/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a);}
+ if(e.key==="Backspace"&&a===b&&a>0&&/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a);if(isPython(lang))scheduleCompletion();}
 });
 $("run").onclick=()=>run();$("boardSave").onclick=()=>run(false,true);$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("open").onclick=()=>$("file").click();$("file").onchange=async()=>{const f=$("file").files[0];if(f){await loadFile(f);$("file").value=""}};
 document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)await loadFile(f)});

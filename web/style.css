@@ -130,6 +130,7 @@ html[data-theme="ocean"]{
 #suggest[hidden],#signature[hidden]{display:none}
 #suggest button{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 14px;border:0;border-radius:0;background:transparent;padding:5px 10px;min-width:100%;font:13px/1.35 var(--mono);white-space:nowrap}
 #suggest button[aria-selected="true"]{background:var(--selected);color:var(--selected-fg)}
+#suggest:not([hidden])::after{content:"Tab で入力　↑↓ で選ぶ　Esc で閉じる";display:block;position:sticky;bottom:0;padding:3px 10px;background:var(--popup);border-top:1px solid var(--popup-border);color:var(--detail);font:11px var(--sans)}
 #suggest .detail{color:var(--detail);font:11px var(--sans)}
 #suggest .desc{grid-column:1/-1;font:11px var(--sans);color:var(--description);text-align:left;white-space:normal}
 #signature{padding:8px 12px;max-width:min(540px,calc(100% - 12px));white-space:normal;overflow-wrap:anywhere;pointer-events:none}

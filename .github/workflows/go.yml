@@ -39,11 +39,13 @@ jobs:
 
       - run: node --check web/completion.js
       - run: node --check web/completion-python.js
+      - run: node --check web/completion-guide.js
       - run: node --check web/samples.js
       - run: node --check web/boards.js
       - run: node --test tests/boards.test.cjs
       - run: node --test tests/completion.test.cjs
       - run: node --test tests/completion-python.test.cjs
+      - run: node --test tests/completion-guide.test.cjs
       - run: node --test tests/samples.test.cjs
       - run: node --check web/drawing.js
       - run: node --test tests/drawing.test.cjs
