@@ -25,7 +25,7 @@ function highlight(force=false){
 function syncScroll(){$("highlight").scrollTop=src.scrollTop;$("highlight").scrollLeft=src.scrollLeft;$("numbers").scrollTop=src.scrollTop}
 function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=(lang==="uno"?board:lang).toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
 function remember(){drafts[lang]=src.value;clearTimeout(saving);saving=setTimeout(save,400)}
-function save(){drafts[lang]=src.value;const snapshot={lang,board,engine:$("engine").value,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
+function save(){drafts[lang]=src.value;const snapshot={lang,board,engine:cEngine,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
 function switchLang(next,text,kind="command"){
  hideCompletion();hint.hidden=true;nativeBefore=null;
  if(historyReady){
@@ -62,7 +62,10 @@ function useBoard(id,quiet){
  boardControls();globalThis.KakisuteTools?.schedule();save();
 }
 $("board").onchange=()=>useBoard($("board").value);
-$("engine").onchange=()=>{save();globalThis.KakisuteTools?.recheck()};
+// How C runs. "auto" lasts until a button is clicked; the button in use is always lit.
+let cEngine="auto",autoEngine="pycc";
+function showEngine(){const used=cEngine==="auto"?autoEngine:cEngine;for(const b of document.querySelectorAll("[data-engine]")){b.classList.toggle("active",b.dataset.engine===used);b.setAttribute("aria-pressed",b.dataset.engine===used)}}
+for(const b of document.querySelectorAll("[data-engine]"))b.onclick=()=>{cEngine=b.dataset.engine;showEngine();save();globalThis.KakisuteTools?.recheck();message(cEngine==="pycc"?"「やさしい」で動かします（内蔵の pycc）":"「本格」で動かします（GCC / Clang）")};
 const unoosEdition=document.documentElement.dataset.edition==="unoos";
 showSamples();
 $("samples").onchange=()=>{
@@ -188,7 +191,7 @@ async function poll(){
   else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
  }
 }
-async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,board,engine:$("engine").value,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -502,7 +505,7 @@ window.addEventListener("pagehide",()=>{
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);$("engine").value=x.settings.engine||"auto";$("engine").options[0].textContent="自動（"+(x.autoEngine==="pycc"?"やさしい":"GCC")+"）";src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);cEngine=x.settings.engine||"auto";autoEngine=x.autoEngine;showEngine();src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
 const shortcutsDialog=$("shortcutsDialog");
 let shortcutPreviousFocus=null;
 $("shortcutsOpen").onclick=()=>{

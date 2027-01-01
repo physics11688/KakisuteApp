@@ -186,7 +186,10 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   // C with the built-in interpreter: completion that knows types, and errors with a fix.
   await page.locator('[data-lang="c"]').click();
   assert.equal(await page.locator("#engineChoice").isVisible(),true);
-  assert.match(await page.locator("#engine").innerText(),/自動（やさしい）/);
+  const lit=page.locator("#engineChoice .active");
+  assert.equal(await lit.innerText(),"やさしい");
+  await page.locator('[data-engine="gcc"]').click();assert.equal(await lit.innerText(),"本格（GCC）");
+  await page.locator('[data-engine="pycc"]').click();assert.equal(await lit.innerText(),"やさしい");
   const typed=async(before,after="")=>{await source.fill(before+after);await source.evaluate((el,n)=>el.setSelectionRange(n,n),before.length)};
   const pick=text=>page.locator("#suggest button").filter({hasText:text}).first();
   await typed("#include <stdio.h>\nstruct Hero { int hp; char name[20]; };\nint main(void) {\n    struct Hero h = {10, \"A\"}, *p = &h;\n    ","\n    return 0;\n}");
