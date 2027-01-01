@@ -315,6 +315,15 @@ func (b *board) connect(ctx context.Context) error {
 
 // Send a program, finish it with the command and pass on what the board prints.
 func (b *board) transfer(ctx context.Context, lines []string, command string, out io.Writer) (string, error) {
+	status, err := b.send(ctx, lines, command, out)
+	// The board had to clear the old program first. It ran nothing yet.
+	if err == nil && status == "AGAIN" {
+		status, err = b.send(ctx, lines, command, out)
+	}
+	return status, err
+}
+
+func (b *board) send(ctx context.Context, lines []string, command string, out io.Writer) (string, error) {
 	if err := b.write(":paste\n"); err != nil {
 		return "", err
 	}

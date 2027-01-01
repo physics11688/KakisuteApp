@@ -22,6 +22,7 @@ type fakeBoard struct {
 	editor, unplug      bool
 	noPython            bool
 	micropython         bool
+	again               int // ask for the program once more
 	program, partial    string
 	closed              bool
 	formatted           bool
@@ -100,6 +101,11 @@ func (f *fakeBoard) Write(p []byte) (int, error) {
 				f.wifi = source
 			} else if word == ":key" {
 				f.key = source
+			}
+			if f.again > 0 {
+				f.again--
+				f.say("[RESULT " + token + " AGAIN]\r\n>>> ")
+				continue
 			}
 			if word == ":end" && strings.Contains(source, "loop") {
 				f.looping = true
@@ -291,6 +297,12 @@ func TestBoardLongPrograms(t *testing.T) {
 	j, _, done := runOn(t, &fakeBoard{unoos: true, long: true}, program, boardRun{})
 	wait(t, done)
 	if s, _ := j.snapshot(); !strings.Contains(s, "✓") {
+		t.Fatalf("%q", s)
+	}
+	f := &fakeBoard{unoos: true, long: true, again: 1}
+	j, _, done = runOn(t, f, "print(1)\n", boardRun{})
+	wait(t, done)
+	if s, _ := j.snapshot(); strings.Count(s, "print(1)") != 1 || !strings.Contains(s, "✓") || f.again != 0 {
 		t.Fatalf("%q", s)
 	}
 	// Older firmware: say what to do before anything is sent.
