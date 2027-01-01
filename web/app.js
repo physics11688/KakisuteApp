@@ -25,7 +25,7 @@ function highlight(force=false){
 function syncScroll(){$("highlight").scrollTop=src.scrollTop;$("highlight").scrollLeft=src.scrollLeft;$("numbers").scrollTop=src.scrollTop}
 function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=(lang==="uno"?board:lang).toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
 function remember(){drafts[lang]=src.value;clearTimeout(saving);saving=setTimeout(save,400)}
-function save(){drafts[lang]=src.value;const snapshot={lang,board,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
+function save(){drafts[lang]=src.value;const snapshot={lang,board,engine:$("engine").value,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
 function switchLang(next,text,kind="command"){
  hideCompletion();hint.hidden=true;nativeBefore=null;
  if(historyReady){
@@ -62,6 +62,7 @@ function useBoard(id,quiet){
  boardControls();globalThis.KakisuteTools?.schedule();save();
 }
 $("board").onchange=()=>useBoard($("board").value);
+$("engine").onchange=()=>{save();globalThis.KakisuteTools?.recheck()};
 const unoosEdition=document.documentElement.dataset.edition==="unoos";
 showSamples();
 $("samples").onchange=()=>{
@@ -115,7 +116,7 @@ function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
  args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"ボードのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -132,11 +133,13 @@ function applyTheme(value){
 function font(){for(const e of [src,$("highlight"),$("numbers")])e.style.fontSize=$("font").value+"px";highlight()}
 function setBusy(v){if(busy===v)return;busy=v;$("run").disabled=v;$("step").disabled=v;$("stop").disabled=!v}
 // The body of an explanation: the line, causes, steps, an example and a fix.
-function errorBody(original,line,language,code){
- const d=globalThis.KakisuteErrorDetails.detail({message:original,line,lang:language,code},engine),box=document.createElement("div");
+function errorBody(original,line,language,code,found){
+ const d=found?.source==="pycc"?globalThis.KakisuteErrorDetails.fromPycc(found,code):globalThis.KakisuteErrorDetails.detail({message:original,line,lang:language,code},engine),box=document.createElement("div");
  const add=(tag,text,name="",parent=box)=>{const e=document.createElement(tag);e.textContent=text;if(name)e.className=name;parent.append(e);return e};
  box.className="error-body";
  if(d.source.trim())add("code",line+" | "+d.source,"error-line");
+ if(d.values){add("b","止まったときの変数の値");add("pre",d.values)}
+ if(d.flow){add("b","呼び出しの流れ");add("pre",d.flow)}
  if(d.causes.length){add("b","見つかった原因");const ul=add("ul","");for(const x of d.causes)add("li",x,"",ul)}
  if(d.fix){
   const b=add("button","✎ "+d.fix.label,"error-fix");b.type="button";
@@ -144,20 +147,21 @@ function errorBody(original,line,language,code){
    const at=code.split("\n").slice(0,line).join("\n").length+(d.fix.code.length-code.length);replace(d.fix.code,0,code.length,Math.max(0,at));globalThis.KakisuteTools?.schedule();message("直しました（戻す / Ctrl・Cmd + Z で元に戻せます）")};
  }
  if(d.steps.length){add("b","直し方");const ol=add("ol","");for(const x of d.steps)add("li",x,"",ol)}
+ if(d.words?.length){add("b","ことば");const dl=add("ul","");for(const w of d.words)add("li",w.word+" … "+w.meaning,"",dl)}
  if(d.good){add("b","正しい例");add("pre",d.good)}
   if(unoosEdition&&language==="uno"&&/書き込|書き込まれて|単体版/.test(original)){const b=add("button","⚡ ボードに書き込む","error-fix");b.type="button";b.onclick=openSetup}
  return box;
 }
 let ran={lang:"",code:""};
 let lastHelpKey="";
-function renderRunHelp(stderr="",failure=""){
- const key=stderr+"\u0000"+failure;if(key===lastHelpKey)return;lastHelpKey=key;
- const panel=$("runHelp"),body=$("runHelpBody"),hints=globalThis.KakisuteErrorHelp.runtimeHints(stderr,failure,ran.lang);
+function renderRunHelp(stderr="",failure="",found=null){
+ const key=stderr+"\u0000"+failure+"\u0000"+JSON.stringify(found);if(key===lastHelpKey)return;lastHelpKey=key;
+ const panel=$("runHelp"),body=$("runHelpBody"),hints=found?.length?found.map(d=>({original:d.message,jp:d.message,line:d.line,severity:d.severity,found:d})):globalThis.KakisuteErrorHelp.runtimeHints(stderr,failure,ran.lang);
  panel.hidden=!hints.length;body.replaceChildren();
  for(const h of hints){
   const item=document.createElement("article"),jp=document.createElement("div"),en=document.createElement("small");
   jp.className=h.severity;jp.textContent=(h.severity==="warning"?"警告":"エラー")+(h.line?"（"+h.line+"行目）":"")+"： "+h.jp;
-  en.textContent="原文: "+h.original;item.append(jp,errorBody(h.original,h.line,ran.lang,ran.code),en);body.append(item)
+  en.textContent="原文: "+h.original;item.append(jp,errorBody(h.original,h.line,ran.lang,ran.code,h.found));if(!h.found)item.append(en);body.append(item)
  }
 }
 let pollTimer=null,runRequest=false,runEpoch=0,pollAgain=false;
@@ -175,7 +179,7 @@ async function poll(){
    out.textContent=output;if(atBottom)out.scrollTop=out.scrollHeight;
    muted=false;lastOutput=output;
   }
-  if(!muted)renderRunHelp(s.stderr,s.failure);
+  if(!muted)renderRunHelp(s.stderr,s.failure,s.diagnostics);
   setBusy(!s.done);
  }catch(e){message(e.message)}
  finally{
@@ -184,7 +188,7 @@ async function poll(){
   else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
  }
 }
-async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,board,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,board,engine:$("engine").value,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -254,7 +258,7 @@ function acceptCompletion(index=selected){
   const edit=engine.acceptEdit(lang,src.value,start,end,row);
   hideCompletion();accepting=true;
   try{replace(edit.text,0,src.value.length,edit.start);src.setSelectionRange(edit.start,edit.end)}finally{accepting=false}
-  if(edit.added.length)message("追加: import "+edit.added.join(", "));
+  if(edit.added.length)message("追加: "+(lang==="c"?"#include ":"import ")+edit.added.join(", "));
   position();updateSignature();
   // Continue with the module's names or the argument's values.
   if(edit.start===edit.end)complete(false);
@@ -266,7 +270,7 @@ function acceptCompletion(index=selected){
  hideCompletion();accepting=true;
  try{replace(text,start,end,caret);if(row.call&&existing)src.setSelectionRange(start+row.name.length+existing[0].length,start+row.name.length+existing[0].length)}
  finally{accepting=false}
- if(lang==="c"&&row.detail&&row.call){
+ if(lang==="c"&&row.detail){
   const addition=engine.missingHeader(src.value,row.detail);
   if(addition){
    const cursor=src.selectionStart;
@@ -312,7 +316,7 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
  if(pair){
   e.preventDefault();hideCompletion();
   if(pair.move!==undefined){src.setSelectionRange(pair.move,pair.move);position();updateSignature();return}
-  setTimeout(()=>{if(isPython(lang)&&e.key==="("&&document.activeElement===src)scheduleCompletion()},0);
+  setTimeout(()=>{if((isPython(lang)||lang==="c")&&e.key==="("&&document.activeElement===src)scheduleCompletion()},0);
   trackEdit(()=>{replace(pair.text,pair.start,pair.end,pair.caret);if(pair.selection)src.setSelectionRange(pair.start+pair.selection[0],pair.start+pair.selection[1],src.selectionDirection)});
   position();updateSignature();return
  }
@@ -498,7 +502,7 @@ window.addEventListener("pagehide",()=>{
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);$("engine").value=x.settings.engine||"auto";$("engine").options[0].textContent="自動（"+(x.autoEngine==="pycc"?"やさしい":"GCC")+"）";src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
 const shortcutsDialog=$("shortcutsDialog");
 let shortcutPreviousFocus=null;
 $("shortcutsOpen").onclick=()=>{

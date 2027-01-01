@@ -24,6 +24,24 @@ type diagnostic struct {
 	Severity string `json:"severity"`
 	Message string `json:"message"`
 	Unit string `json:"unit"`
+	// Only pycc fills these. Its messages are already in Japanese.
+	Source string `json:"source,omitempty"`
+	Advice string `json:"advice,omitempty"`
+	Values string `json:"values,omitempty"`
+	Flow string `json:"flow,omitempty"`
+	Words []glossaryWord `json:"words,omitempty"`
+	Fix *diagnosticFix `json:"fix,omitempty"`
+}
+// What a technical word in the message means.
+type glossaryWord struct {
+	Word string `json:"word"`
+	Meaning string `json:"meaning"`
+}
+// Replace line Line with Code, or put Insert at the top.
+type diagnosticFix struct {
+	Line int `json:"line,omitempty"`
+	Code string `json:"code,omitempty"`
+	Insert string `json:"insert,omitempty"`
 }
 type formatResult struct {
 	Code string `json:"code"`
@@ -74,8 +92,8 @@ func parseDiagnostics(out,name string)[]diagnostic{
 	}
 	return d
 }
-func checkCode(ctx context.Context,lang,code string)([]diagnostic,error){return checkBoardCode(ctx,lang,"",code)}
-func checkBoardCode(ctx context.Context,lang,board,code string)([]diagnostic,error){
+func checkCode(ctx context.Context,lang,code string)([]diagnostic,error){return checkBoardCode(ctx,lang,"","",code)}
+func checkBoardCode(ctx context.Context,lang,board,engine,code string)([]diagnostic,error){
 	if len(code)>256<<10{return nil,fmt.Errorf("リアルタイム検査は256 KiBまでです")}
 	timeout:=8*time.Second
 	// A cold JVM can take longer to start, especially on CI or older PCs.
@@ -97,6 +115,7 @@ func checkBoardCode(ctx context.Context,lang,board,code string)([]diagnostic,err
 	}
 	name:="Kakisute_code.c";if lang=="java"{name=javaName(code)+".java"};if lang=="go"{name="Kakisute_code.go"}
 	if err=os.WriteFile(filepath.Join(dir,name),[]byte(code),0600);err!=nil{return nil,err}
+	if lang=="c"&&cEngine(engine)=="pycc"{return pyccCheck(ctx,dir,name)}
 	if lang=="go"{
   if e:=checkGoImports(code);e!=nil{return []diagnostic{{Line:1,Column:1,Severity:"error",Message:e.Error(),Unit:"byte"}},nil}
   exe:=filepath.Join(dir,"check");if runtime.GOOS=="windows"{exe+=".exe"}

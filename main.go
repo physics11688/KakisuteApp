@@ -37,6 +37,7 @@ type request struct {
  Quick bool `json:"quick"`
  Save bool `json:"save"`
  Board string `json:"board"`
+ Engine string `json:"engine"`
  Setup *boardSetup `json:"setup"`
 }
 type settings struct{
@@ -44,6 +45,7 @@ type settings struct{
  Drafts map[string]string `json:"drafts"`
  Font int `json:"font"`
  Board string `json:"board"`
+ Engine string `json:"engine"`
  Theme string `json:"theme"`
 }
 func normalizeTheme(theme string) string {
@@ -81,13 +83,14 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
  }
  if r.Method=="GET"&&r.URL.Path=="/api/status"{
   a.mu.Lock();j:=a.current;a.mu.Unlock();if j==nil{respond(w,map[string]any{"output":"","done":true});return}
-  s,d:=j.snapshot();stderr,failure:=j.errorSnapshot();respond(w,map[string]any{"output":s,"done":d,"stderr":stderr,"failure":failure});return
+  s,d:=j.snapshot();stderr,failure:=j.errorSnapshot();j.mu.Lock();found:=j.diagnostics;j.mu.Unlock()
+  respond(w,map[string]any{"output":s,"done":d,"stderr":stderr,"failure":failure,"diagnostics":found});return
  }
  if r.Method=="GET"&&r.URL.Path=="/api/settings"{
   s:=settings{Lang:"py",Drafts:map[string]string{},Font:16,Theme:"dark"};if b,e:=os.ReadFile(filepath.Join(a.dir,"settings.json"));e==nil{_ = json.Unmarshal(b,&s)}
   if _,ok:=templates[s.Lang];!ok{s.Lang="py"};if arduinoEdition{s.Lang="uno"};if s.Font<10||s.Font>32{s.Font=16};if s.Drafts==nil{s.Drafts=map[string]string{}}
-  s.Theme=normalizeTheme(s.Theme);s.Board=modelOf(s.Board).id
-  respond(w,map[string]any{"settings":s,"templates":templates,"firmware":strings.TrimSpace(firmwareVersion),"python":hasPython()});return
+  s.Theme=normalizeTheme(s.Theme);s.Board=modelOf(s.Board).id;s.Engine=normalizeEngine(s.Engine)
+  respond(w,map[string]any{"settings":s,"templates":templates,"firmware":strings.TrimSpace(firmwareVersion),"python":hasPython(),"autoEngine":cEngine("auto")});return
  }
  if r.Method=="GET"&&r.URL.Path=="/api/boards"{
   found,e:=reachableBoards();if e!=nil{fail(w,e);return};respond(w,found);return
@@ -96,7 +99,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
  if r.URL.Path=="/api/settings"{
   var s settings;if e:=decode(w,r,&s);e!=nil{fail(w,e);return}
-  s.Theme=normalizeTheme(s.Theme);s.Board=modelOf(s.Board).id
+  s.Theme=normalizeTheme(s.Theme);s.Board=modelOf(s.Board).id;s.Engine=normalizeEngine(s.Engine)
   b,e:=json.MarshalIndent(s,"","  ");if e==nil{e=os.WriteFile(filepath.Join(a.dir,"settings.json"),b,0600)};if e!=nil{fail(w,e);return};respond(w,true);return
  }
  var q request;if e:=decode(w,r,&q);e!=nil{fail(w,e);return}
@@ -104,7 +107,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   if q.Quick&&q.Lang=="go"{if len(q.Code)>256<<10{fail(w,fmt.Errorf("リアルタイム検査は256 KiBまでです"));return};respond(w,quickGoCheck(q.Code));return}
   if a.checkSlot!=nil{select{case a.checkSlot<-struct{}{}:defer func(){<-a.checkSlot}();case <-r.Context().Done():return}}
   if r.Context().Err()!=nil{return}
-  d,e:=checkBoardCode(r.Context(),q.Lang,q.Board,q.Code);if e!=nil{fail(w,e);return};respond(w,d);return
+  d,e:=checkBoardCode(r.Context(),q.Lang,q.Board,q.Engine,q.Code);if e!=nil{fail(w,e);return};respond(w,d);return
  }
  if r.URL.Path=="/api/format"{
   f,e:=formatCode(r.Context(),q.Lang,q.Code);if e!=nil{fail(w,e);return};respond(w,f);return
@@ -127,10 +130,10 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   }
   var args []string;var e error
   if q.Lang!="uno"{args,e=splitArgs(q.Args);if e!=nil{fail(w,e);return}}
-  code:=q.Code;if q.Line>0{code,e=stepCode(q.Lang,code,q.Line);if e!=nil{fail(w,e);return}}
+  code:=q.Code;if q.Line>0{if q.Lang=="c"&&!mainRE.MatchString(mask(code))&&cEngine(q.Engine)=="pycc"{code,e=stepCode("py",code,q.Line)}else{code,e=stepCode(q.Lang,code,q.Line)};if e!=nil{fail(w,e);return}}
   if _,e=a.save(q);e!=nil{fail(w,e);return}
   parent:=a.runContext;if parent==nil{parent=context.Background()}
-  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
+  ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},engine:q.Engine,board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
   a.jobs.Add(1)
   go func(){defer a.jobs.Done();j.run(ctx,q.Lang,code,args,q.Interactive)}();if a.life!=nil{a.life.notifyJob()};respond(w,true)
  case "/api/stop":if a.current!=nil{a.current.cancel()};respond(w,true)
@@ -155,7 +158,7 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b:=indexPage();w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
  if name=="icon.svg"&&len(editionIcon)>0{b=editionIcon}
  if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)

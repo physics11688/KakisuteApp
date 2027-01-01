@@ -34,7 +34,7 @@
 | 実行したい言語 | 必要な処理系 |
 | :-- | :-- |
 | Python | [Python 3](https://www.python.org/downloads/) |
-| C | GCC または Clang |
+| C | Python 3（内蔵の [pycc](https://github.com/physics11688/pycc) で動きます。GCC / Clang も選べます） |
 | Java | JDK 11 以上 |
 | Go | [Go 1.23 以上](https://go.dev/dl/) |
 

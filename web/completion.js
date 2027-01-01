@@ -33,49 +33,7 @@ filter|filter(function, iterable)|条件で抽出
 isinstance|isinstance(obj, classinfo)|型を判定
 type|type(obj)|型を取得
 help|help(obj)|ヘルプを表示`);
-const c=table(`printf|int printf(const char *format, ...)|書式付き出力|stdio.h
-scanf|int scanf(const char *format, ...)|書式付き入力|stdio.h
-puts|int puts(const char *s)|文字列と改行を出力|stdio.h
-putchar|int putchar(int c)|1文字出力|stdio.h
-getchar|int getchar(void)|1文字入力|stdio.h
-fgets|char *fgets(char *s, int n, FILE *stream)|1行読み込む|stdio.h
-fopen|FILE *fopen(const char *filename, const char *mode)|ファイルを開く|stdio.h
-fclose|int fclose(FILE *stream)|ファイルを閉じる|stdio.h
-fprintf|int fprintf(FILE *stream, const char *format, ...)|ファイルへ書式付き出力|stdio.h
-sprintf|int sprintf(char *s, const char *format, ...)|文字列へ書式付き出力|stdio.h
-snprintf|int snprintf(char *s, size_t n, const char *format, ...)|長さを制限して文字列へ出力|stdio.h
-sscanf|int sscanf(const char *s, const char *format, ...)|文字列を解析|stdio.h
-malloc|void *malloc(size_t size)|メモリ確保|stdlib.h
-calloc|void *calloc(size_t n, size_t size)|ゼロ初期化してメモリ確保|stdlib.h
-realloc|void *realloc(void *ptr, size_t size)|メモリ再確保|stdlib.h
-free|void free(void *ptr)|メモリ解放|stdlib.h
-atoi|int atoi(const char *s)|整数へ変換|stdlib.h
-strtol|long strtol(const char *s, char **end, int base)|整数へ変換|stdlib.h
-rand|int rand(void)|擬似乱数|stdlib.h
-srand|void srand(unsigned int seed)|乱数の種|stdlib.h
-abs|int abs(int x)|絶対値|stdlib.h
-exit|void exit(int status)|プログラムを終了|stdlib.h
-strlen|size_t strlen(const char *s)|文字列のバイト数|string.h
-strcmp|int strcmp(const char *s1, const char *s2)|文字列比較|string.h
-strcpy|char *strcpy(char *dest, const char *src)|文字列コピー|string.h
-strcat|char *strcat(char *dest, const char *src)|文字列連結|string.h
-memcpy|void *memcpy(void *dest, const void *src, size_t n)|メモリコピー|string.h
-memset|void *memset(void *s, int c, size_t n)|メモリを設定|string.h
-sqrt|double sqrt(double x)|平方根|math.h
-pow|double pow(double x, double y)|累乗|math.h
-sin|double sin(double x)|正弦（ラジアン）|math.h
-cos|double cos(double x)|余弦（ラジアン）|math.h
-tan|double tan(double x)|正接（ラジアン）|math.h
-exp|double exp(double x)|指数関数|math.h
-log|double log(double x)|自然対数|math.h
-log10|double log10(double x)|常用対数|math.h
-fabs|double fabs(double x)|絶対値|math.h
-floor|double floor(double x)|切り下げ|math.h
-ceil|double ceil(double x)|切り上げ|math.h
-time|time_t time(time_t *timer)|現在時刻|time.h
-clock|clock_t clock(void)|CPU使用時間|time.h
-isdigit|int isdigit(int c)|数字を判定|ctype.h
-isalpha|int isalpha(int c)|英字を判定|ctype.h`);
+const C=typeof module!=="undefined"&&module.exports?require("./completion-c.js"):root.KakisuteC;
 const java=table(`String|||java.lang
 System|||java.lang
 Math|||java.lang
@@ -304,12 +262,13 @@ function resolve(lang,chain,code){
 }
 const moduleNames=lang=>Object.keys(lang==="uno"?smart.modules:members.py).filter(x=>!x.includes(".")&&!["list","dict","str"].includes(x));
 let globalCache=null;
-function globals(lang,code,keywords){
+function globals(lang,code,keywords,caret){
+ if(lang==="c")return C.globals(code,keywords,lex,caret);
  const key=(keywords||[]).join(" ");
  if(globalCache?.lang===lang&&globalCache.code===code&&globalCache.key===key)return globalCache.rows;
  const result=new Map();
  for(const name of keywords||[])result.set(name,{name,kind:"キーワード",signature:""});
- for(const row of (lang==="uno"?smart.builtins:isPython(lang)?py:lang==="c"?c:lang==="go"?goBuiltins:java))result.set(row.name,row);
+ for(const row of (lang==="uno"?smart.builtins:isPython(lang)?py:lang==="go"?goBuiltins:java))result.set(row.name,row);
  if(isPython(lang)){
   for(const name of moduleNames(lang))if(!result.has(name))result.set(name,{name,kind:"モジュール",description:lang==="uno"?smart.moduleHelp[name]:""});
   for(const m of code.matchAll(/^\s*from\s+([\w.]+)\s+import\s+([^\n#]+)/gm))for(const part of m[2].split(",")){
@@ -427,11 +386,11 @@ function argumentValues(lang,code,caret){
 }
 function complete(lang,code,caret,keywords=[],force=false){
  const prefix=code.slice(0,caret),state=lex(prefix,lang);
- if(state.inside)return null;
+ if(state.inside&&lang!=="c")return null;
  let start=caret,end=caret;
  while(start>0&&idPart.test(code[start-1]))start--;
  while(end<code.length&&idPart.test(code[end]))end++;
- let word=code.slice(start,caret),pool=null,extra=[];
+ let word=code.slice(start,caret),pool=null,extra=[],skip=null;
  const chain=prefix.slice(0,start).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\.$/u)?.[1];
  if(isPython(lang)){
   const place=pythonContext(lang,code,caret);
@@ -445,18 +404,29 @@ function complete(lang,code,caret,keywords=[],force=false){
   }
   if(!pool&&/^\s*(?:def|class|for)\s+[\p{L}\p{N}_]*$/u.test(prefix.slice(prefix.lastIndexOf("\n")+1)))return null; // naming something new
  }
+ if(lang==="c"){
+  const place=C.context(code,caret,start,end,state,lex,force);
+  if(place===null||state.inside&&!place)return null;
+  if(place){
+   start=place.start??start;end=place.end??end;word=place.word;
+   if(place.rows)pool=place.rows;
+   else{extra=place.extra.filter(x=>match(x,word)!==null);skip=place.skip;if(place.only)pool=[]}
+  }
+ }
  if(!pool){
   if(!chain&&(!word||!idStart.test(word[0]))&&!force)return null;
   if(!chain&&!force&&!word.length)return null;
-  pool=chain?resolve(lang,chain,code):globals(lang,code,keywords);
-  if(!chain&&word&&/^[ \t]*$/.test(prefix.slice(prefix.lastIndexOf("\n")+1,start)))extra=[...extra,...(smart.snippets[lang]||[])];
+  pool=chain&&lang!=="c"?resolve(lang,chain,code):globals(lang,code,keywords,start);
+  if(skip)pool=pool.filter(x=>!skip.has(x.name));
+  if(lang!=="c"&&!chain&&word&&/^[ \t]*$/.test(prefix.slice(prefix.lastIndexOf("\n")+1,start)))extra=[...extra,...(smart.snippets[lang]||[])];
  }
  const next=code.slice(end),usable=x=>force&&!(x.kind==="識別子"&&x.name===word)||x.name!==word||x.insert||x.call&&!/^\s*\(/.test(next);
  const ranked=[];
  for(const row of [...extra,...pool]){const rank=match(row,word);if(rank!==null&&usable(row))ranked.push({row,rank})}
- if(!ranked.length&&word.length>=3)for(const row of pool)if(row.kind!=="識別子"&&nearly(row.name,word))ranked.push({row,rank:4});
- const order=x=>x.first?0:x.kind==="ひな形"?1:x.kind==="変数"||x.kind==="設定"?2:x.signature?3:4;
- ranked.sort((a,b)=>a.rank-b.rank||Number(a.row.name!==word)-Number(b.row.name!==word)||order(a.row)-order(b.row)||(a.row.first&&b.row.first||chain&&isPython(lang)||a.row.kind==="ひな形"&&b.row.kind==="ひな形"?0:a.row.name.localeCompare(b.row.name)));
+ if(!ranked.length&&word.length>=3&&/^[\p{L}_]/u.test(word))for(const row of pool)if(row.kind!=="識別子"&&nearly(row.name,word))ranked.push({row,rank:4});
+ const given=new Set(["メンバー","ヘッダ","前処理","変換指定","特殊文字"]);
+ const order=x=>x.first||given.has(x.kind)?0:x.kind==="ひな形"?1:x.kind==="変数"||x.kind==="設定"?2:x.signature?3:4;
+ ranked.sort((a,b)=>a.rank-b.rank||Number(a.row.name!==word)-Number(b.row.name!==word)||order(a.row)-order(b.row)||(a.row.weight||0)-(b.row.weight||0)||(a.row.first&&b.row.first||given.has(a.row.kind)||chain&&isPython(lang)||a.row.kind==="ひな形"&&b.row.kind==="ひな形"?0:a.row.name.localeCompare(b.row.name)));
  const rows=ranked.slice(0,30).map(x=>x.row);
  return rows.length?{start,end,rows}:null;
 }
@@ -479,6 +449,10 @@ function acceptEdit(lang,code,start,end,row){
   if(edit.offset<=a){a+=edit.text.length;b+=edit.text.length}
   added.push(item.at(-1));
  }
+ if(row.header){
+  const edit=missingHeader(next,row.header);
+  if(edit){next=next.slice(0,edit.offset)+edit.text+next.slice(edit.offset);if(edit.offset<=a){a+=edit.text.length;b+=edit.text.length}added.push("<"+row.header+">")}
+ }
  return {text:next,start:a,end:b,added};
 }
 function signature(lang,code,caret,keywords=[]){
@@ -493,8 +467,8 @@ function signature(lang,code,caret,keywords=[]){
   const x=stack[i];if(x.ch!=="(")continue;
   const m=pre.slice(0,x.i).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\s*$/u);
   if(!m)continue;
-  const parts=m[1].split("."),name=parts.pop(),pool=parts.length?resolve(lang,parts.join("."),code):globals(lang,code,keywords);
-  const row=pool.find(r=>r.name===name&&r.signature);
+  const parts=m[1].split("."),name=parts.pop(),pool=parts.length?resolve(lang,parts.join("."),code):globals(lang,code,keywords,lang==="c"?x.i:undefined);
+  const row=pool.find(r=>r.name===name&&r.signature&&(lang!=="c"||r.call));
   if(row)return {...row,arg:x.arg};
  }
  return null;
@@ -506,12 +480,12 @@ function lookup(lang,code,caret,keywords=[]){
  while(b<masked.length&&idPart.test(masked[b]))b++;
  if(a===b)return null;
  const name=masked.slice(a,b),chain=masked.slice(0,a).match(/([\p{L}_$][\p{L}\p{N}_$]*(?:\.[\p{L}_$][\p{L}\p{N}_$]*)*)\.$/u)?.[1];
- const pool=chain?resolve(lang,chain,code):globals(lang,code,keywords);
+ const pool=chain?resolve(lang,chain,code):globals(lang,code,keywords,lang==="c"?b+1:undefined);
  const row=pool.find(x=>x.name===name&&x.signature);
  return row?{...row,start:a,end:b}:null;
 }
 function missingHeader(code,header){
- if(!header||!c.some(x=>x.detail===header))return null;
+ if(!header||!C.allHeaders.has(header))return null;
  const re=/^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"].*$/gm;
  const masked=lex(code,"c").masked;
  let last=0,depth=0;

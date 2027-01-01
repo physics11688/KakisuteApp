@@ -204,7 +204,6 @@ const arduino=[
  snippet("web","Webページを公開","スマホから開けるページを作る 無線 サーバー","ap = network.WLAN(network.AP_IF)\nap.active(True)\nap.start_ap(\"«MyArduino»\", \"password123\")\nprint(ap.ifconfig()[0])\napp = Server(80)\ndef home():\n    return \"<h1>Hello</h1>\"\napp.route(\"/\", home)\napp.run()",[["network"],["webserver","Server"]])
 ];
 const others={
- c:[snippet("for","for くり返し","決まった回数くり返す","for (int i = 0; i < «10»; i++) {\n    \n}"),snippet("while","while くり返し","条件が成り立つ間くり返す","while («条件») {\n    \n}"),snippet("if","if もし","条件で分ける","if («条件») {\n    \n}"),snippet("if","if / else","もし〜なら、そうでなければ","if («条件») {\n    \n} else {\n    \n}")],
  java:[snippet("for","for くり返し","決まった回数くり返す","for (int i = 0; i < «10»; i++) {\n    \n}"),snippet("while","while くり返し","条件が成り立つ間くり返す","while («条件») {\n    \n}"),snippet("if","if もし","条件で分ける","if («条件») {\n    \n}"),snippet("sout","画面に表示","println を入れる","System.out.println(|);")],
  go:[snippet("for","for くり返し","決まった回数くり返す","for i := 0; i < «10»; i++ {\n\t\n}"),snippet("if","if もし","条件で分ける","if «条件» {\n\t\n}"),snippet("iferr","エラー確認","err を調べる","if err != nil {\n\t|\n}")]
 };

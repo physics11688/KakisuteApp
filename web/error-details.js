@@ -221,6 +221,13 @@ function detail({message,line=0,lang="",code=""},engine){
  }
  return result;
 }
-const api={setMicropython:on=>{micropython=on},micro,detail,find,lineCauses,board};
+// pycc already knows the cause, the advice and the corrected line.
+function fromPycc(d,code){
+ const lines=code.split("\n"),fix=d.fix;let change=null;
+ if(fix?.insert)change={label:"先頭に "+fix.insert+" を足す",code:fix.insert+"\n"+code};
+ else if(fix?.line&&lines[fix.line-1]!==undefined){const next=[...lines];next[fix.line-1]=fix.code;change={label:"直す → "+fix.code.trim(),code:next.join("\n")}}
+ return {what:d.message,steps:d.advice?[d.advice]:[],good:"",source:lines[d.line-1]??"",causes:[],values:d.values||"",flow:d.flow||"",words:d.words||[],fix:change};
+}
+const api={fromPycc,setMicropython:on=>{micropython=on},micro,detail,find,lineCauses,board};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.KakisuteErrorDetails=api;
 })(globalThis);

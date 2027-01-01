@@ -27,7 +27,7 @@ func TestPythonChecker(t *testing.T){
 }
 func TestCChecker(t *testing.T){
  if _,e:=exec.LookPath("gcc");e!=nil{if _,e=exec.LookPath("clang");e!=nil{t.Skip("compiler not installed")}}
- d,e:=checkCode(context.Background(),"c","int main(void){ return missing; }\n")
+ d,e:=checkBoardCode(context.Background(),"c","","gcc","int main(void){ return missing; }\n")
  if e!=nil||len(d)==0||d[0].Severity!="error"{t.Fatalf("%+v %v",d,e)}
 }
 func TestJavaChecker(t *testing.T){
