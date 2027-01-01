@@ -1,0 +1,36 @@
+
+/** 書き捨て.app の「自動実行」が足した部分。覚えておいた入力を渡し、足りなくなったら知らせて終わる */
+class KakisuteFeed extends java.io.InputStream {
+    static final java.io.InputStream RAW = System.in;
+    byte[] line = new byte[0];
+    int at;
+    static void on() { System.setIn(new KakisuteFeed()); }
+    void fill() throws java.io.IOException {
+        if (at < line.length) return;
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        for (int c; (c = RAW.read()) >= 0; ) {
+            b.write(c);
+            if (c == '\n') break;
+        }
+        System.out.flush();
+        if (b.size() == 0) {
+            new java.io.File(KAKISUTE_ASK).createNewFile();
+            System.err.flush();
+            Runtime.getRuntime().halt(0);
+        }
+        line = b.toByteArray();
+        at = 0;
+        System.out.write(line, 0, line.length);
+        System.out.flush();
+    }
+    public int read() throws java.io.IOException { fill(); return line[at++] & 255; }
+    public int read(byte[] to, int from, int most) throws java.io.IOException {
+        if (most == 0) return 0;
+        fill();
+        int n = Math.min(most, line.length - at);
+        System.arraycopy(line, at, to, from, n);
+        at += n;
+        return n;
+    }
+    public int available() { return line.length - at; }
+}

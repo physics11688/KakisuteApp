@@ -58,17 +58,22 @@ func TestAutoRunAnswers(t *testing.T) {
 	}
 	c := "#include <stdio.h>\nint main(void) {\n    int a, b;\n    printf(\"a? \");\n    scanf(\"%d\", &a);\n    printf(\"b? \");\n    scanf(\"%d\", &b);\n    printf(\"%d\\n\", a + b);\n\n    return 0;\n}\n"
 	java := "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner s = new Scanner(System.in);\n        System.out.print(\"a? \");\n        int a = s.nextInt();\n        int b = s.nextInt();\n        System.out.println(a + b);\n\n    }\n}\n"
+	reader := "import java.util.*;\n\nclass Main {\n    static Scanner in = new Scanner(System.in);\n    static int ask(String s) {\n        System.out.print(s);\n        return Integer.parseInt(in.nextLine());\n    }\n    public static void main(String[] args) {\n        int a = ask(\"a? \");\n        int b = ask(\"b? \");\n        int c = a + b;\n        System.out.println(c);\n\n    }\n}\n"
+	lines := "package main\n\nimport (\n\t\"bufio\"\n\t\"fmt\"\n\t\"os\"\n\t\"strconv\"\n)\n\nfunc main() {\n\tin := bufio.NewScanner(os.Stdin)\n\tfmt.Print(\"a? \"); in.Scan(); a, _ := strconv.Atoi(in.Text())\n\tin.Scan(); b, _ := strconv.Atoi(in.Text())\n\tfmt.Println(a + b)\n\n}\n"
 	golang := "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tvar a, b int\n\tfmt.Print(\"a? \")\n\tfmt.Scan(&a)\n\tfmt.Scan(&b)\n\tfmt.Println(a + b)\n\n}\n"
 	for _, x := range []struct {
 		lang, code string
 		line       int
 		echo       bool
-	}{{"py", "a = int(input('a? '))\nb = int(input('b? '))\nprint(a + b)\n\n", 3, true}, {"c", c, 8, true}, {"java", java, 8, false}, {"go", golang, 10, false}} {
+	}{{"java", reader, 13, true}, {"go", lines, 14, true}, {"py", "a = int(input('a? '))\nb = int(input('b? '))\nprint(a + b)\n\n", 3, true}, {"c", c, 8, true}, {"java", java, 8, true}, {"go", golang, 10, true}} {
 		if x.lang == "java" && exec.Command("java", "--version").Run() != nil || x.lang == "go" && arduinoEdition {
 			continue
 		}
 		for n, answers := range [][]string{nil, {"3"}, {"3", "4"}} {
-			s := auto(t, request{Lang: x.lang, Code: x.code, Line: x.line, Answers: answers})
+			s := auto(t, request{Lang: x.lang, Code: x.code, Line: x.line, Answers: answers, Trace: true})
+			if n == 2 && !strings.Contains(s.Steps, `["b","4","int"]`) || strings.Contains(s.Steps, "Feed") {
+				t.Fatalf("%s %+v", x.lang, s)
+			}
 			if want := map[bool]string{true: "done", false: "ask"}[n == 2]; s.State != want || !strings.Contains(s.Output, "a? ") || s.Failure != "" {
 				t.Fatalf("%s %d %+v", x.lang, n, s)
 			}
@@ -99,7 +104,10 @@ func TestAutoRunWaitsForTheButton(t *testing.T) {
 		{"java", "class A { Object o = new java.io.File(\"a\"); }", autoTouches},
 		{"java", "class A { void f() throws Exception { Runtime.getRuntime(); } }", autoTouches},
 		{"go", "package main\nimport (\n \"fmt\"\n m \"math/rand\"\n)\n", ""},
-		{"go", "package main\nimport \"os\"\n", autoTouches},
+		{"go", "package main\nimport \"os\"\nfunc main() { os.Exit(1) }\n", ""},
+		{"go", "package main\nimport \"os\"\nfunc main() { os.Remove(\"a\") }\n", autoTouches},
+		{"go", "package main\nimport . \"os\"\nfunc main() { Remove(\"a\") }\n", autoTouches},
+		{"go", "package main\nimport q \"os\"\nfunc main() { q.Remove(\"a\") }\n", autoTouches},
 		{"go", "package main\nimport \"fmt\"\nimport (\n \"net/http\"\n)\n", autoTouches},
 		{"go", "package main\nimport \"fmt\"\nfunc main() { var n int; fmt.Scan(&n) }\n", ""},
 	} {

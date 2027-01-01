@@ -1,0 +1,49 @@
+package main
+
+import (
+	"bufio"
+	"os"
+	"unicode/utf8"
+)
+
+// 書き捨て.app の「自動実行」が足した部分。覚えておいた入力を渡し、足りなくなったら知らせて終わる
+type kkFeed struct {
+	raw  *bufio.Reader
+	line []byte
+	at   int
+}
+
+var kkStdin = &kkFeed{raw: bufio.NewReader(os.Stdin)}
+
+func (f *kkFeed) fill() {
+	if f.at < len(f.line) {
+		return
+	}
+	line, _ := f.raw.ReadBytes('\n')
+	if len(line) == 0 {
+		os.WriteFile(kkAsk, nil, 0600)
+		os.Exit(0)
+	}
+	os.Stdout.Write(line)
+	f.line, f.at = line, 0
+}
+func (f *kkFeed) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	f.fill()
+	n := copy(p, f.line[f.at:])
+	f.at += n
+	return n, nil
+}
+func (f *kkFeed) ReadRune() (rune, int, error) {
+	f.fill()
+	c, n := utf8.DecodeRune(f.line[f.at:])
+	f.at += n
+	return c, n, nil
+}
+func (f *kkFeed) UnreadRune() error {
+	_, n := utf8.DecodeLastRune(f.line[:f.at])
+	f.at -= n
+	return nil
+}

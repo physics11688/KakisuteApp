@@ -298,6 +298,10 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await page.locator("#input").fill("21");await page.keyboard.press("Enter");await page.waitForFunction(()=>document.querySelector("#output").textContent==="n? 21\n42\n");assert.equal(await page.evaluate(()=>document.activeElement.id),"source");
   await page.keyboard.type("print(n + 1)\n");await page.waitForFunction(()=>document.querySelector("#output").textContent==="n? 21\n42\n22\n");
   await page.locator("#liveReset").click();await page.waitForFunction(()=>document.querySelector("#liveStatus").textContent.includes("入力待ち"));assert.equal(await page.locator("#liveReset").isHidden(),true);
+  await page.locator('[data-lang="go"]').click();await write("package main\n\nimport \"fmt\"\n\nfunc main() {\n\tvar n int\n\tfmt.Scan(&n)\n\tfmt.Println(n * 2)\n\t\n}\n");
+  await source.evaluate(e=>{const i=e.value.indexOf("\t\n}")+1;e.setSelectionRange(i,i)});await page.keyboard.type("x");await page.waitForFunction(()=>document.querySelector("#liveStatus").textContent.includes("入力待ち"));
+  await page.locator("#input").fill("8");await page.keyboard.press("Enter");await page.waitForFunction(()=>document.querySelector("#output").textContent==="8\n16\n");assert.match(await page.locator("#variables").innerText(),/n\s+8/);
+  await page.locator('[data-lang="py"]').click();
   await write("print('ok')\n");await page.locator("#run").click();await page.waitForFunction(()=>/ok[\s\S]*(完了|>>>)/.test(document.querySelector("#output").textContent));
   if(await page.locator("#stop").isEnabled())await page.locator("#stop").click();await page.waitForFunction(()=>!document.querySelector("#run").disabled);
   await page.locator("#live").uncheck();

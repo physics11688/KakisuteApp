@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -44,6 +46,8 @@ var (
 	autoGoInput  = regexp.MustCompile(`\bfmt\s*\.\s*(?:Scan|Fscan)\w*\s*\(|\bos\s*\.\s*Stdin\b`)
 	autoGoOne    = regexp.MustCompile(`\bimport[ \t]+(?:[\w.]+[ \t]+)?["\x60]([^"\x60]+)["\x60]`)
 	autoGoMany   = regexp.MustCompile(`(?s)\bimport[ \t]*\((.*?)\)`)
+	goHarmless   = regexp.MustCompile(`\bos\s*\.\s*(?:Stdin|Stdout|Stderr|Args|Exit)\b`)
+	autoGoOS     = regexp.MustCompile(`\bos\s*\.`)
 	autoGoName   = regexp.MustCompile("[\"`]([^\"`]+)[\"`]")
 )
 
@@ -70,6 +74,36 @@ func (j *job) feed(dir string, flags []string) ([]string, error) {
 	path := filepath.Join(dir, "kakisute_feed.py")
 	return append(flags, path, filepath.Join(dir, askFile)), os.WriteFile(path, feedSource, 0600)
 }
+
+//go:embed trace/KakisuteFeed.txt
+var javaFeed string
+
+// feedJava lets the program read the remembered answers: at the very start of
+// the class with main, before its own static fields. The lines stay.
+func feedJava(code, ask string) string {
+	m := mask(code)
+	loc := mainRE.FindStringIndex(m)
+	if loc == nil {
+		return code
+	}
+	depth, at := 0, loc[0]-1
+	for ; at >= 0; at-- {
+		if m[at] == '}' {
+			depth++
+		} else if m[at] == '{' {
+			if depth == 0 {
+				break
+			}
+			depth--
+		}
+	}
+	if at < 0 || !classRE.MatchString(m[strings.LastIndexAny(m[:at], ";}{")+1:at]) {
+		return code
+	}
+	return code[:at+1] + " static { KakisuteFeed.on(); }" + code[at+1:] + strings.Replace(javaFeed, "KAKISUTE_ASK", strconv.QuoteToASCII(ask), 1)
+}
+
+var errNotRecorded = errors.New("このプログラムの変数は記録できませんでした。「実行」なら、そのまま動かせます")
 
 func (j *job) readAsk(dir string) {
 	if _, err := os.Stat(filepath.Join(dir, askFile)); err == nil {
@@ -138,6 +172,9 @@ func autoRefusal(lang, code string, files map[string]string) string {
 			names = append(names, autoGoName.FindAllStringSubmatch(block[1], -1)...)
 		}
 		for _, n := range names {
+			if n[1] == "os" && !goRenamed(code) && !autoGoOS.MatchString(goHarmless.ReplaceAllString(mask(code), "")) {
+				continue
+			}
 			if !safeGo[n[1]] {
 				return autoTouches
 			}
@@ -146,6 +183,18 @@ func autoRefusal(lang, code string, files map[string]string) string {
 		return "この言語は自動では動かせません"
 	}
 	return ""
+}
+
+var goOSName = regexp.MustCompile("([\\w.]+)[ \\t]+[\"`]os[\"`]")
+
+// goRenamed: package os under another name.
+func goRenamed(code string) bool {
+	for _, m := range goOSName.FindAllStringSubmatch(code, -1) {
+		if m[1] != "import" {
+			return true
+		}
+	}
+	return false
 }
 
 // cutCode is the program up to a line, made complete.
@@ -177,14 +226,14 @@ func (a *app) autoRun(w http.ResponseWriter, r *http.Request, q request) {
 	}
 	limit := 3 * time.Second
 	if q.Lang == "java" || q.Lang == "go" {
-		limit = 12 * time.Second // these are compiled first
+		limit = map[string]time.Duration{"java": 8 * time.Second, "go": 12 * time.Second}[q.Lang] // these are compiled first
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	if a.runContext != nil {
 		defer context.AfterFunc(a.runContext, cancel)()
 	}
-	j := &job{cancel: cancel, errorLog: &job{}, engine: "pycc", files: q.Files, tracing: q.Lang == "py" || q.Lang == "c"}
+	j := &job{cancel: cancel, errorLog: &job{}, engine: "pycc", files: q.Files, auto: true, tracing: q.Lang != "java" || q.Trace}
 	asks := asksInput(q.Lang, code)
 	for _, text := range q.Files {
 		asks = asks || q.Lang == "py" && asksInput("py", text)
@@ -197,7 +246,7 @@ func (a *app) autoRun(w http.ResponseWriter, r *http.Request, q request) {
 	out, _ := j.snapshot()
 	s := autoResult{State: "done", Output: strings.ReplaceAll(out, "\r\n", "\n"), Steps: j.steps, Diagnostics: j.diagnostics}
 	s.Stderr, s.Failure = j.errorSnapshot()
-	broken := s.Failure != "" && (j.tracing && s.Steps == "" || strings.Contains(out, "error: compilation failed") || strings.Contains(out, "# command-line-arguments"))
+	broken := s.Failure != "" && ((q.Lang == "py" || q.Lang == "c") && s.Steps == "" || strings.Contains(out, "error: compilation failed") || strings.Contains(out, "# command-line-arguments"))
 	if asks && strings.Contains(s.Stderr, "java.util.NoSuchElementException") {
 		j.asked = true
 	}
@@ -209,7 +258,7 @@ func (a *app) autoRun(w http.ResponseWriter, r *http.Request, q request) {
 		}
 	case late:
 		s.State = "timeout"
-	case s.Failure != "" && s.Stderr == "" && len(s.Diagnostics) == 0 && s.Steps == "":
+	case s.Failure != "" && s.Stderr == "" && len(s.Diagnostics) == 0 && s.Steps == "" && !strings.HasPrefix(s.Failure, "exit status"):
 		s.State, s.Reason = "skipped", s.Failure // no Python, Java or Go here
 	case broken:
 		s.State = "unfinished"
