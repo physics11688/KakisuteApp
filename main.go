@@ -61,6 +61,7 @@ type settings struct{
  Board string `json:"board"`
  Engine string `json:"engine"`
  Theme string `json:"theme"`
+ Live bool `json:"live"` // 自動実行
 }
 func normalizeTheme(theme string) string {
  switch theme {case "dark","ocean","sakura-night","forest","blackboard","light","sakura","mint","sky","paper":return theme;default:return "dark"}
@@ -125,6 +126,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   if r.Context().Err()!=nil{return}
   d,e:=checkBoardCode(r.Context(),q.Lang,q.Board,q.Engine,q.Code);if e!=nil{fail(w,e);return};respond(w,d);return
  }
+ if r.URL.Path=="/api/auto"{a.autoRun(w,r,q);return}
  if r.URL.Path=="/api/format"{
   f,e:=formatCode(r.Context(),q.Lang,q.Code);if e!=nil{fail(w,e);return};respond(w,f);return
  }
@@ -146,7 +148,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   }
   var args []string;var e error
   if q.Lang!="uno"{args,e=splitArgs(q.Args);if e!=nil{fail(w,e);return}}
-  code:=q.Code;if q.Line>0{if q.Lang=="c"&&!mainRE.MatchString(mask(code))&&cEngine(q.Engine)=="pycc"{code,e=stepCode("py",code,q.Line)}else{code,e=stepCode(q.Lang,code,q.Line)};if e!=nil{fail(w,e);return}}
+  code:=q.Code;if q.Line>0{code,e=cutCode(q,cEngine(q.Engine));if e!=nil{fail(w,e);return}}
   if _,e=a.save(q);e!=nil{fail(w,e);return}
   parent:=a.runContext;if parent==nil{parent=context.Background()}
   ctx,cancel:=context.WithCancel(parent);j:=&job{cancel:cancel,errorLog:&job{},engine:q.Engine,files:q.Files,tracing:q.Trace&&!q.Save,board:boardRun{port:strings.TrimSpace(q.Args),model:q.Board,save:q.Save,interactive:q.Interactive}};a.current=j
@@ -174,7 +176,7 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b:=indexPage();w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="variables.js"&&name!="files.js"&&name!="tabs.js"&&name!="tab-bar.js"&&name!="guide.js"&&name!="update.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="variables.js"&&name!="live.js"&&name!="files.js"&&name!="tabs.js"&&name!="tab-bar.js"&&name!="guide.js"&&name!="update.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
  if name=="icon.svg"&&len(editionIcon)>0{b=editionIcon}
  if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)

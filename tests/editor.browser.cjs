@@ -285,6 +285,18 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
    await page.locator("#stepLast").click();assert.match(await page.locator("#stepText").innerText(),/最後まで終わりました/);
    await source.press("Control+End");await page.keyboard.insertText(" ");assert.match(await page.locator("#stepText").innerText(),/コードが変わりました/);assert.equal(await page.locator("#stepLine").isHidden(),true);
   }
+  // Playing walks to the end by itself.
+  await page.locator('[data-lang="py"]').click();await write("a = 1\na = 2\na = 3\n");await page.locator("#trace").click();await page.waitForFunction(()=>document.querySelector("#stepCount").textContent==="1 / 4");
+  await page.locator("#stepSpeed").selectOption("200");await page.locator("#stepPlay").click();assert.match(await page.locator("#stepPlay").innerText(),/一時停止/);
+  await page.waitForFunction(()=>document.querySelector("#stepCount").textContent==="4 / 4");assert.match(await page.locator("#stepPlay").innerText(),/再生/);
+  // The lines above the cursor run while the next one is written.
+  await page.locator("#live").check();await write("total = 0\nfor i in range(4):\n    total += i\nprint('合計', total)\n");await page.keyboard.type("prin");
+  await page.waitForFunction(()=>document.querySelector("#output").textContent==="合計 6\n");assert.match(await page.locator("#liveStatus").innerText(),/4行目まで/);
+  assert.match(await page.locator("#variables").innerText(),/total\s+6/);assert.equal(await page.locator("#stepLine").isHidden(),true);assert.equal(await page.evaluate(()=>document.activeElement.id),"source");
+  await write("n = input()\n");await page.waitForFunction(()=>document.querySelector("#liveStatus").textContent.includes("キーボード"));
+  await write("print('ok')\n");await page.locator("#run").click();await page.waitForFunction(()=>/ok[\s\S]*(完了|>>>)/.test(document.querySelector("#output").textContent));
+  if(await page.locator("#stop").isEnabled())await page.locator("#stop").click();await page.waitForFunction(()=>!document.querySelector("#run").disabled);
+  await page.locator("#live").uncheck();
   await page.locator('[data-lang="java"]').click();assert.equal(await page.locator("#variables").isHidden(),true);
   // Save and open: first as another browser does, then with the file picker.
   await page.locator('[data-lang="py"]').click();await write("print('ほぞん')\n");

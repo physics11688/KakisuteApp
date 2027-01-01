@@ -99,6 +99,9 @@ func stepCode(lang,code string,line int)(string,error){
  closing,ok:=closeBlocks(lang,m[start:cut],next);if !ok{return "",errMiddle}
  if lang=="go"{prefix=ignoreGoImports(dropGoLabels(prefix,m[:cut]),m[:cut]+m[end:])}
  suffix:="\n"+closing;if lang=="c"{suffix+="    return 0;\n"}
+ // What follows main keeps its line numbers.
+ if lang!="go"{suffix="\n"+strings.ReplaceAll(suffix[1:],"\n"," ")}
+ if missing:=strings.Count(code[cut:end],"\n")-strings.Count(suffix,"\n");missing>0{suffix+=strings.Repeat("\n",missing)}
  return prefix+suffix+code[end:],nil
 }
 type job struct{

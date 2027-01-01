@@ -32,10 +32,12 @@ function compare(step,previous){
 const api={parse,sentence,compare};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 const panel=$("variables"),mark=$("stepLine"),slider=$("stepAt");
-let steps=[],at=0,code="",language="",owner=null;
-const fresh=()=>lang===language&&src.value===code;
+// live: the line up to which an automatic run went, 0 after "変数を見る". quiet: nobody has moved yet,
+// so the editor, where someone is writing, stays as it is.
+let steps=[],at=0,code="",language="",owner=null,live=0,quiet=false,timer=0;
+const fresh=()=>lang===language&&(live?src.value.startsWith(code):src.value===code);
 function placeMark(){
- const line=steps[at]?.line;mark.hidden=panel.hidden||!line||!fresh();if(mark.hidden)return;
+ const line=steps[at]?.line;mark.hidden=panel.hidden||!line||!fresh()||quiet&&steps[at].kind!=="error";if(mark.hidden)return;
  const style=getComputedStyle(src),h=parseFloat(style.lineHeight);
  mark.style.top=parseFloat(style.paddingTop)+(line-1)*h-src.scrollTop+"px";mark.style.height=h+"px";mark.classList.toggle("failed",steps[at].kind==="error");
 }
@@ -48,7 +50,7 @@ function go(to){
  at=Math.max(0,Math.min(steps.length-1,to));const step=steps[at];
  slider.value=at;slider.setAttribute("aria-valuetext",(at+1)+" / "+steps.length);$("stepCount").textContent=(at+1)+" / "+steps.length;
  $("stepFirst").disabled=$("stepBack").disabled=at===0;$("stepNext").disabled=$("stepLast").disabled=at===steps.length-1;
- const say=$("stepText");say.textContent=fresh()?sentence(step):"コードが変わりました。もう一度「変数を見る」を押すと、新しいコードの動きが見られます。";say.className=step.kind==="error"?"error":"";
+ const say=$("stepText");say.textContent=quiet&&step.kind!=="error"?"⚡ "+live+"行目まで動かしたあとの変数です。":fresh()?sentence(step):live?"書いているあいだは、前の結果を出しています。":"コードが変わりました。もう一度「変数を見る」を押すと、新しいコードの動きが見られます。";say.className=step.kind==="error"?"error":"";
  const shown=$("stepOutput");shown.hidden=!step.out;shown.textContent=step.out?"表示された文字： "+step.out.replace(/\n$/,""):"";
  const body=$("stepTables");body.replaceChildren();
  // The function that is running comes first.
@@ -65,21 +67,33 @@ function go(to){
   body.append(table);
  }
  if(!groups.length){const p=document.createElement("p");p.textContent="まだ変数はありません。";body.append(p)}
- if(step.line&&fresh())reveal(step.line);
+ if(step.line&&fresh()&&!quiet)reveal(step.line);
  placeMark();
 }
-function hide(){panel.hidden=true;steps=[];mark.hidden=true}
-function show(text,ran){
- const next=parse(text);if(!next.length){hide();return false}
- steps=next;code=ran.code;language=ran.lang;owner=ran.tab;panel.hidden=currentTab()!==owner;if(panel.hidden)return true;slider.max=steps.length-1;
+function pause(){clearInterval(timer);timer=0;$("stepPlay").textContent="▶ 再生"}
+// By hand: the playing stops.
+function move(to){pause();quiet=false;go(to)}
+function play(){
+ if(timer){pause();return}
+ quiet=false;go(at>=steps.length-1?0:at);if(steps.length<2)return;
+ $("stepPlay").textContent="⏸ 一時停止";
+ timer=setInterval(()=>{go(at+1);if(at>=steps.length-1)pause()},Number($("stepSpeed").value));
+}
+function hide(){pause();panel.hidden=true;steps=[];mark.hidden=true}
+function show(text,ran,upTo=0){
+ pause(); const next=parse(text);if(!next.length){hide();return false}
+ // The line that only closes the cut program is not the writer's.
+ if(upTo)while(next.length>1&&next.at(-1).line===upTo+1&&next.at(-1).kind!=="error")next.pop();
+ steps=next;live=upTo;quiet=upTo>0;code=ran.code;language=ran.lang;owner=ran.tab;panel.hidden=currentTab()!==owner;if(panel.hidden)return true;slider.max=steps.length-1;
  // After a mistake, the place where it happened is what matters.
  const wrong=steps.findIndex(x=>x.kind==="error"),last=steps.at(-1).kind;
- go(wrong>=0&&(last==="error"||wrong===steps.length-1)?wrong:0);return true;
+ go(wrong>=0&&(last==="error"||wrong===steps.length-1)?wrong:upTo?steps.length-1:0);return true;
 }
-$("stepFirst").onclick=()=>go(0);$("stepBack").onclick=()=>go(at-1);$("stepNext").onclick=()=>go(at+1);$("stepLast").onclick=()=>go(steps.length-1);
-$("stepClose").onclick=hide;slider.oninput=()=>go(Number(slider.value));
+$("stepFirst").onclick=()=>move(0);$("stepBack").onclick=()=>move(at-1);$("stepNext").onclick=()=>move(at+1);$("stepLast").onclick=()=>move(steps.length-1);
+$("stepPlay").onclick=play;$("stepSpeed").onchange=()=>{if(timer){pause();play()}};
+$("stepClose").onclick=hide;slider.oninput=()=>move(Number(slider.value));
 $("trace").onclick=()=>run(false,false,true);
-src.addEventListener("scroll",placeMark);src.addEventListener("input",()=>{if(!panel.hidden)go(at)});window.addEventListener("resize",placeMark);
+src.addEventListener("scroll",placeMark);src.addEventListener("input",()=>{if(!panel.hidden){pause();go(at)}});window.addEventListener("resize",placeMark);
 root.KakisuteVariables={...api,show,hide,// Another tab has its own program.
- refresh:()=>{panel.hidden=!steps.length||currentTab()!==owner;mark.hidden=true;if(!panel.hidden)go(at)}};
+ refresh:()=>{pause();panel.hidden=!steps.length||currentTab()!==owner;mark.hidden=true;if(!panel.hidden)go(at)}};
 })(globalThis);
