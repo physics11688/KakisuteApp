@@ -65,7 +65,7 @@ $("board").onchange=()=>useBoard($("board").value);
 // How C runs. "auto" lasts until a button is clicked; the button in use is always lit.
 let cEngine="auto",autoEngine="pycc";
 function showEngine(){const used=cEngine==="auto"?autoEngine:cEngine;for(const b of document.querySelectorAll("[data-engine]")){b.classList.toggle("active",b.dataset.engine===used);b.setAttribute("aria-pressed",b.dataset.engine===used)}}
-for(const b of document.querySelectorAll("[data-engine]"))b.onclick=()=>{cEngine=b.dataset.engine;showEngine();save();globalThis.KakisuteTools?.recheck();message(cEngine==="pycc"?"「やさしい」で動かします（内蔵の pycc）":"「本格」で動かします（GCC / Clang）")};
+for(const b of document.querySelectorAll("[data-engine]"))b.onclick=()=>{cEngine=b.dataset.engine;showEngine();save();globalThis.KakisuteTools?.recheck();message(cEngine==="pycc"?"内蔵の pycc で動かします":"パソコンの gcc / clang で動かします")};
 const unoosEdition=document.documentElement.dataset.edition==="unoos";
 showSamples();
 $("samples").onchange=()=>{
