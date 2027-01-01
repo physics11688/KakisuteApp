@@ -3300,7 +3300,8 @@ def start():
 
 def ownwindow():
     """Windows でダブルクリックやドラッグ&ドロップから開かれた (終わると窓が消える) か"""
-    if os.name != 'nt' or not sys.stdin.isatty(): return False
+    # NUL も isatty() が True になるので、出力先も調べる (エディタから使われたときは窓がない)
+    if os.name != 'nt' or not sys.stdin.isatty() or not sys.stdout.isatty(): return False
     try:
         import ctypes
         from ctypes import wintypes

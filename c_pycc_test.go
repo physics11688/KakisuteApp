@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -62,8 +64,11 @@ func TestPyccCheckWithoutCompiler(t *testing.T) {
 	}
 	// "auto" works without a compiler, and uses a compiler without Python.
 	python, _, _ := pythonCommand()
-	dir := t.TempDir()
-	if err := os.Symlink(python, dir+"/python3"); err != nil {
+	dir, name := t.TempDir(), "python3"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.Symlink(python, filepath.Join(dir, name)); err != nil {
 		t.Skip(err)
 	}
 	t.Setenv("PATH", dir)
