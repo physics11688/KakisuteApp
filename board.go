@@ -136,6 +136,7 @@ type board struct {
 	unoos  bool
 	kind   string // what MicroPython calls the board, empty for an Arduino
 	keys   bool   // takes a key for the wireless link
+	memory bool   // advertises :mem in the REPL help
 	long   bool   // an Arduino that takes long programs
 }
 
@@ -300,6 +301,7 @@ func (b *board) connect(ctx context.Context) error {
 		b.kind, _, _ = strings.Cut(name, "]")
 	}
 	b.keys = strings.Contains(text, ":key")
+	b.memory = b.kind == "" && strings.Contains(" "+strings.Join(strings.Fields(text), " ")+" ", " :mem ")
 	b.long = strings.Contains(text, "[LONG ")
 	if !b.unoos {
 		var major, minor int
@@ -600,6 +602,13 @@ func (j *job) boardConsole(ctx context.Context, b *board, out io.Writer) error {
 	ctx2, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var once sync.Once
+	if b.memory {
+		limit := "96行・2047バイト"
+		if b.long {
+			limit = "500行・16383バイト"
+		}
+		io.WriteString(out, "UNO 対話モード（最大"+limit+"） メモリ確認は :mem\n")
+	}
 	io.WriteString(out, ">>> ")
 	j.mu.Lock()
 	j.input = &boardInput{b: b, echo: j, end: func() { once.Do(cancel) }}

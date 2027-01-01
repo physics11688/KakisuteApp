@@ -123,7 +123,7 @@ async function setup(write){
  ran={lang:"uno",code:""};runEpoch++;runRequest=true;setBusy(true);$("stop").disabled=true;
  try{
   await api("setup",{setup:body});
-  $("wifiPass").value=$("linkPass").value="";$("setupDialog").close();muted=false;lastOutput="";out.textContent="";renderRunHelp();runRequest=false;await poll();
+  $("wifiPass").value=$("linkPass").value="";$("setupDialog").close();muted=false;lastOutput="";out.textContent="";$("vmMemory").hidden=true;renderRunHelp();runRequest=false;await poll();
  }catch(e){runRequest=false;setBusy(false);$("setupError").textContent=e.message}
 }
 if(unoosEdition){
@@ -188,6 +188,22 @@ function renderRunHelp(stderr="",failure="",found=null){
 let runStart=0;
 const pollDelay=()=>{const t=performance.now()-runStart;return t<1000?25:t<3000?100:250};
 let pollTimer=null,runRequest=false,runEpoch=0,pollAgain=false;
+// Format only complete, bounded VM reports. Leave partial serial chunks intact.
+function memoryReport(output){
+ return output.replace(/VM pools \(last run; not total RAM\)\r?\nStrings B: (\d+)\/(\d+) \(peak (\d+)\)\r?\nBytes arena B: (\d+)\/(\d+) \(peak (\d+)\)\r?\nCollection cells: (\d+)\/(\d+) \(peak (\d+)\)/g,
+ (raw,...args)=>{
+  const rows=["文字列","バイトデータ","リスト・辞書"].map((label,i)=>{
+   const [used,cap,peak]=args.slice(i*3,i*3+3).map(Number);
+   if(!cap||cap>65535||used>peak||peak>cap)return null;
+   const n=Math.round(10*used/cap);
+   return label+"  "+"■".repeat(n)+"□".repeat(10-n)+"  "+used+"/"+cap+(i===2?" セル":" B")+"（最大 "+peak+"）";
+  });
+  return rows.includes(null)?raw:"直前の実行で使ったメモリ（UNO全体の空き容量とは別です）\n"+rows.join("\n");
+ }).replace(/^Minimum sampled stack\/heap gap B: (\d+)$/gm,"スタックとヒープの間隔（観測した最小値） $1 B");
+}
+$("vmMemory").onclick=async()=>{
+ try{await api("input",{input:":mem"})}catch(e){message(e.message)}
+};
 async function poll(){
  if(pageLeaving||runRequest)return;
  if(polling){pollAgain=true;return}
@@ -199,11 +215,12 @@ async function poll(){
   const output=s.output??"";
   if(output!==lastOutput){
    const atBottom=out.scrollHeight-out.scrollTop-out.clientHeight<40;
-   out.textContent=output;if(atBottom)out.scrollTop=out.scrollHeight;
+   out.textContent=ran.lang==="uno"&&output.includes("VM pools (")?memoryReport(output):output;if(atBottom)out.scrollTop=out.scrollHeight;
    muted=false;lastOutput=output;
   }
   if(!muted)renderRunHelp(s.stderr,s.failure,s.diagnostics);
   if(s.done&&ran.trace){ran.trace=false;if($("message").textContent===stopHint)message("");if(!globalThis.KakisuteVariables.show(s.steps,ran)&&!s.stderr&&!s.failure)message("変数の記録がありません")}
+  $("vmMemory").hidden=s.done||ran.lang!=="uno"||!output.endsWith(">>> ")||!output.includes("メモリ確認は :mem");
   setBusy(!s.done);
  }catch(e){message(e.message)}
  finally{
@@ -214,7 +231,7 @@ async function poll(){
 }
 // Programs for a board mostly never end.
 const stopHint="見たいところまで動いたら ■ 停止 を押してください。そこまでの変数の動きが見られます";
-async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteLive?.cancel();globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;runStart=performance.now();setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteLive?.cancel();globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;runStart=performance.now();setBusy(true);muted=false;lastOutput="";out.textContent="";$("vmMemory").hidden=true;renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -372,7 +389,7 @@ $("run").onclick=()=>run();$("boardSave").onclick=()=>run(false,true);$("step").
 document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();// The list is empty after the first wait.
  const dropped=[...e.dataTransfer.items].filter(x=>x.kind==="file").map(x=>[x.getAsFile(),x.getAsFileSystemHandle?.().catch(()=>null)]);for(const [f,asked] of dropped){const handle=await asked||null;if(f)await globalThis.KakisuteFiles.openOne(f,handle)}});
 $("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");globalThis.KakisuteFiles.forget();message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
-$("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();if(globalThis.KakisuteLive.answer($("input").value)){$("input").value="";return}try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
+$("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";$("vmMemory").hidden=true;muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();if(globalThis.KakisuteLive.answer($("input").value)){$("input").value="";return}try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
 for(const b of document.querySelectorAll("[data-lang]"))b.onclick=()=>switchLang(b.dataset.lang);
 document.addEventListener("keydown",e=>{if(document.querySelector("dialog[open]")||e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
 
