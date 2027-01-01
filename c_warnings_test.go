@@ -17,7 +17,7 @@ func TestFilterMainParameterWarnings(t *testing.T) {
 func TestMainUnusedWarningsLive(t *testing.T){
  if _,e:=exec.LookPath(cCompiler());e!=nil{t.Skip("C compiler not installed")}
  code:="int helper(int argc){return 0;}\nint main(int argc, char *argv[]){int x;return 0;}\n"
- d,e:=checkCode(context.Background(),"c",code)
+ d,e:=checkBoardCode(context.Background(),"c","","gcc",code)
  if e!=nil{t.Fatal(e)}
  other,local:=false,false
  for _,v:=range d{
@@ -31,7 +31,7 @@ func TestMainUnusedWarningsRun(t *testing.T){
  if _,e:=exec.LookPath(cCompiler());e!=nil{t.Skip("C compiler not installed")}
  ctx,cancel:=context.WithCancel(context.Background())
  defer cancel()
- j:=&job{cancel:cancel,errorLog:&job{}}
+ j:=&job{cancel:cancel,errorLog:&job{},engine:"gcc"}
  j.run(ctx,"c","int main(int argc, char *argv[]){int x;return 0;}\n",nil,false)
  out,_:=j.snapshot()
  if strings.Contains(out,"unused parameter")||!strings.Contains(out,"unused variable")||!strings.Contains(out,"✓ 完了"){t.Fatal(out)}

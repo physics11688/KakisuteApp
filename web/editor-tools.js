@@ -46,10 +46,10 @@ function renderPanel(){
  panel.replaceChildren();
  for(const d of diagnostics){
   const b=document.createElement("button");b.type="button";b.className=d.severity;
-  const jp=globalThis.KakisuteErrorHelp.explain(d.message,lang);
+  const own=d.source==="pycc",jp=own?d.message:globalThis.KakisuteErrorHelp.explain(d.message,lang);
   const title=document.createElement("div"),original=document.createElement("small");
   title.textContent=(d.severity==="error"?"エラー":"警告")+" "+d.line+"行目・"+d.column+"列目 — "+(jp||(d.severity==="warning"?"実行できる場合でも、意図した処理になるか確認しましょう。個別の日本語解説は未登録です。":"この場所と直前の行を確認しましょう。"));
-  original.textContent="原文: "+d.message;b.append(title,original);const body=errorBody(d.message,d.line,snapshot.lang,snapshot.code);
+  original.textContent="原文: "+d.message;b.append(title);if(!own)b.append(original);const body=errorBody(d.message,d.line,snapshot.lang,snapshot.code,d);
   b.onclick=()=>{if(!snapshot||snapshot.code!==src.value)return;const r=ranges(src.value,[d])[0];if(!r)return;src.focus();src.setSelectionRange(r.start,r.end);src.scrollTop=Math.max(0,(d.line-3)*parseFloat(getComputedStyle(src).lineHeight));syncScroll();position()};
   panel.append(b,body);
  }
@@ -69,7 +69,7 @@ function schedule(detail=false){
  timer=setTimeout(async()=>{
   const own=new AbortController();controller=own;status.textContent="検査中…";
   try{
-   const r=await fetch("/api/check",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang:language,board,code,quick:language==="go"&&!detail}),signal:own.signal});
+   const r=await fetch("/api/check",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang:language,board,engine:cEngine,code,quick:language==="go"&&!detail}),signal:own.signal});
    const d=await r.json();if(!r.ok)throw Error(d.error||r.statusText);
    if(id!==revision||lang!==language||src.value!==code)return;
    diagnostics=d;snapshot={lang:language,code};
@@ -99,7 +99,7 @@ function showHover(x,y){
  const row=engine.lookup(lang,src.value,index,words[lang]);
  if(!d&&!row){hover.hidden=true;return}
  hover.replaceChildren();
- if(d){const p=document.createElement("div");p.className=d.severity;p.textContent=globalThis.KakisuteErrorHelp.explain(d.message,lang)||(d.severity==="warning"?"実行できる場合でも、意図した処理になるか確認しましょう。":"この場所と直前の行を確認しましょう。");const original=document.createElement("small");original.textContent="原文: "+d.message;hover.append(p,original)}
+ if(d){const own=d.source==="pycc",p=document.createElement("div");p.className=d.severity;p.textContent=own?d.message:globalThis.KakisuteErrorHelp.explain(d.message,lang)||(d.severity==="warning"?"実行できる場合でも、意図した処理になるか確認しましょう。":"この場所と直前の行を確認しましょう。");const original=document.createElement("small");original.textContent=own?d.advice:"原文: "+d.message;hover.append(p,original)}
  if(row){const c=document.createElement("code"),p=document.createElement("small");c.textContent=row.signature;p.textContent=[row.description,row.detail].filter(Boolean).join(" · ");hover.append(c,p)}
  hover.hidden=false;
  const rect=src.parentElement.getBoundingClientRect();
@@ -135,5 +135,5 @@ src.addEventListener("mousemove",e=>{
 function hideHover(){clearTimeout(hoverTimer);hover.hidden=true;hoverPoint=null}
 src.addEventListener("mouseleave",hideHover);src.addEventListener("scroll",hideHover);src.addEventListener("keydown",hideHover);
 document.addEventListener("keydown",e=>{if(!$("shortcutsDialog").open&&!e.isComposing&&!composing&&e.shiftKey&&e.altKey&&e.key.toLowerCase()==="f"){e.preventDefault();format()}});
-globalThis.KakisuteTools={paint,schedule};
+globalThis.KakisuteTools={paint,schedule,recheck:()=>{scheduled=null;schedule()}};
 })();

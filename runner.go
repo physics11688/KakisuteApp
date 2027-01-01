@@ -102,6 +102,8 @@ type job struct{
  output []byte
  errorLog *job
  failure string
+ engine string // for C: auto, gcc or pycc
+ diagnostics []diagnostic // from pycc
  done bool
  cancel context.CancelFunc
  input io.WriteCloser
@@ -133,6 +135,9 @@ func(j *job) send(s string)error{
 }
 func(j *job) command(ctx context.Context,dir,name string,args ...string)error{
  j.log("▶ "+name+" "+strings.Join(args," "))
+ return j.start(ctx,dir,name,args...)
+}
+func(j *job) start(ctx context.Context,dir,name string,args ...string)error{
  cmd:=exec.CommandContext(ctx,name,args...)
  configureProcess(cmd)
  cmd.WaitDelay=2*time.Second;cmd.Dir=dir
@@ -173,6 +178,7 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
   var p string;var flags []string;p,flags,err=pythonCommand()
   if err==nil{flags=append(flags,"-u");if interactive{flags=append(flags,"-i")};flags=append(flags,path);err=j.command(ctx,dir,p,append(flags,args...)...)}
  case "c":
+  if cEngine(j.engine)=="pycc"{err=j.runPycc(ctx,dir,name,args);break}
   exe:=filepath.Join(dir,"program");if runtime.GOOS=="windows"{exe+=".exe"}
   compiler:=cCompiler()
   flags:=[]string{"-std=c17","-Wall","-Wextra","-Wshadow","-Wfloat-conversion","-fdiagnostics-color=never"}

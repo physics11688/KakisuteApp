@@ -109,23 +109,30 @@
    seen.add(key);hints.push({original,jp,line,severity});
   };
   let pythonLine=0;
-  for(const raw of String(stderr||"").split(/\r?\n/)){
+  const all=String(stderr||"").split(/\r?\n/);
+  // The first line of the learner's own file below an exception or panic.
+  const place=i=>{for(const s of all.slice(i+1,i+40)){const m=lang==="java"?s.match(/^\s*at (?!java|jdk|sun)[\w$.<>]+\((?:\w+\.java):(\d+)\)/):s.match(/Kakisute_code\.go:(\d+)/);if(m)return Number(m[1])}return 0};
+  const symbol=(text,i)=>{if(text!=="cannot find symbol")return text;let a="",b="";for(const s of all.slice(i+1,i+6)){const m=s.match(/^\s*symbol:\s*(.+?)\s*$/),t=s.match(/^\s*location:.* of type (.+?)\s*$/);if(m)a=": "+m[1].replace(/\s+/g," ");if(t)b=" ["+t[1]+"]"}return a?text+a+b:text};
+  for(const [index,raw] of all.entries()){
    const line=raw.trim();
    const c=line.match(/^.+?:([0-9]+):(?:[0-9]+:)?\s*(fatal error|error|warning):\s*(.+)$/);
-   if(c){add(c[3],Number(c[1]),c[2]==="warning"?"warning":"error");continue}
+   if(c){add(symbol(c[3],index),Number(c[1]),c[2]==="warning"?"warning":"error");continue}
    const g=line.match(/^.+?\.go:(\d+):\d+:\s*(.+)$/);
    if(g){add(g[2],Number(g[1]),"error");continue}
-   if(/^panic:\s*/.test(line)){add(line);continue}
+   if(/^panic:\s*/.test(line)){add(line,place(index));continue}
    const frame=line.match(/^File ".*", line (\d+)/);
-   if(frame){pythonLine=Number(frame[1]);continue}
+   // The last place in the learner's own file, not inside a library.
+   if(frame){if(/Kakisute_code\.py"/.test(line)||!/[\\/](?:lib|Lib|python[\d.]*)[\\/]|<frozen/.test(line))pythonLine=Number(frame[1]);continue}
    const pyWarn=line.match(/^.+?:(\d+):\s*([\w.]*Warning:\s*.+)$/);
    if(pyWarn){add(pyWarn[2],Number(pyWarn[1]),"warning");continue}
    if(/^(?:[\w.]*Warning):\s*/.test(line)){add(line,pythonLine,"warning");continue}
-   if(/^(?:[\w.]+(?:Error|Exception)|SyntaxError|Error):\s*/.test(line)){add(line,pythonLine);continue}
+   if(/^(?:[\w.]+(?:Error|Exception)|SyntaxError|Error):\s*/.test(line)&&!/^error: can't find main/i.test(line)||lang==="py"&&/^(?:\w+Error|KeyboardInterrupt)$/.test(line)){add(line,pythonLine);continue}
    const generic=line.match(/^(?:[\w./\\-]+:\s*)?warning:\s*(.+)$/i);
    if(generic){add(generic[1],0,"warning");continue}
    if(/^Note:\s*/.test(line)&&/deprecated|unchecked|unsafe operations/i.test(line)){add(line,0,"warning");continue}
-   if(/^Exception in thread\b/.test(line)){add(line);continue}
+   if(/^Exception in thread\b/.test(line)){add(line,place(index));continue}
+   if(/^error: can't find main|main\.main|function main is undeclared/.test(line)&&/can't find main|undeclared/.test(line)){add(line);continue}
+   if(lang==="go"&&/^fatal error: (?:stack overflow|all goroutines)/.test(line)){add(line,place(index));continue}
    if(/undefined reference to|unresolved external symbol|segmentation fault|access violation/i.test(line))add(line);
   }
   if(failure){
@@ -133,7 +140,9 @@
    if(jp)add(failure);
    if(!hints.some(x=>x.severity==="error"))hints.unshift({original:failure,jp:"実行が正常に終了しませんでした。上の実行結果にある最初のエラーを確認しましょう。",line:0,severity:"error"});
   }
-  return hints.slice(0,12);
+  // An unused Go import is often only a result of another mistake.
+  const late=x=>/imported and not used$/.test(x.original)?1:0;
+  return hints.sort((a,b)=>late(a)-late(b)).slice(0,12);
  }
  const api={explain,runtimeHints};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.KakisuteErrorHelp=api;

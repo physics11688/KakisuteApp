@@ -34,3 +34,14 @@ func TestGoScratchCompiler(t *testing.T){
  j.run(runCtx,"go","package main\nimport \"fmt\"\nfunc main(){fmt.Println(\"こんにちは\")}\n",nil,false)
  out,_:=j.snapshot();if !strings.Contains(out,"こんにちは")||!strings.Contains(out,"✓ 完了"){t.Fatal(out)}
 }
+
+func TestUnusedImportComesAfterOtherMistakes(t *testing.T){
+ d:=parseGoDiagnostics("./Kakisute_code.go:3:8: \"fmt\" imported and not used\n./Kakisute_code.go:6:2: undefined: x\n","Kakisute_code.go","error")
+ if len(d)!=2||d[0].Line!=6||d[1].Line!=3{t.Fatalf("unexpected order: %+v",d)}
+}
+
+func TestJavaDiagnosticNamesTheMissingSymbol(t *testing.T){
+ out:="Main.java:3: error: cannot find symbol\n        a.length();\n         ^\n  symbol:   method length()\n  location: variable a of type int[]\n1 error\n"
+ d:=parseDiagnostics(out,"Main.java")
+ if len(d)!=1||d[0].Message!="cannot find symbol: method length() [int[]]"{t.Fatalf("unexpected: %+v",d)}
+}

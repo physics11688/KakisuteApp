@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {complete,signature}=require("../web/completion.js");
 const choices=(lang,code,force=false)=>complete(lang,code,code.length,[],force)?.rows??[];
 test("C standard functions, header and signature",()=>{
- const r=choices("c","int main(){\n    pri").find(x=>x.name==="printf");
+ const r=choices("c","int main(){\n    pri").find(x=>x.name==="printf"&&x.call);
  assert.equal(r.detail,"stdio.h");assert.equal(r.call,true);
  const s='printf("%d, %d", foo(1, 2), ';
  assert.equal(signature("c",s,s.length).arg,2);

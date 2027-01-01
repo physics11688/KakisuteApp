@@ -8,6 +8,7 @@ import (
  "path/filepath"
  "regexp"
  "runtime"
+ "sort"
  "strconv"
  "strings"
 )
@@ -29,8 +30,11 @@ func parseGoDiagnostics(out,name,severity string)[]diagnostic{
   d=append(d,diagnostic{Line:row,Column:col,Severity:severity,Message:m[4],Unit:"byte"})
   if len(d)>=100{break}
  }
+ // Often only a result of another mistake, so show it after the others.
+ sort.SliceStable(d,func(a,b int)bool{return !unusedImport(d[a])&&unusedImport(d[b])})
  return d
 }
+func unusedImport(d diagnostic)bool{return strings.HasSuffix(d.Message,"imported and not used")}
 func goBuild(ctx context.Context,dir,name,exe string)(string,error){
  if _,e:=exec.LookPath("go");e!=nil{return "",errors.New("Go が見つかりません。GoをインストールしPATHを確認してください")}
  return toolCommand(ctx,dir,"go",[]string{"build","-o",exe,name},"")

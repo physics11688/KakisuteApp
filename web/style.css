@@ -1,7 +1,7 @@
 :root{
   /* Name Japanese fonts: the browser's own choice may be a bitmap-like or Chinese one. */
-  --sans: -apple-system, "Segoe UI", "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", system-ui, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", "BIZ UDGothic", "Hiragino Sans", Meiryo, "Noto Sans Mono CJK JP", "Noto Sans CJK JP", monospace;
+  --sans: -apple-system, "Hiragino Sans", "Noto Sans JP", Meiryo, "Noto Sans CJK JP", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", "Hiragino Sans", "Noto Sans JP", Meiryo, "Noto Sans CJK JP", monospace;
 }
 /* Shared semantic palette for all editor surfaces. */
 :root,html[data-theme="dark"]{
@@ -202,3 +202,5 @@ html[data-theme="ocean"]{
 #drawGrid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin:14px 0;padding:10px;border-radius:10px;background:#10151c;touch-action:none}
 #drawGrid button{aspect-ratio:1;min-width:0;padding:0;border:0;border-radius:50%;background:#343c49}
 #drawGrid button[aria-pressed=true]{background:#ff5a4d;box-shadow:0 0 8px #ff5a4d}
+#engineChoice{display:flex}#engineChoice[hidden]{display:none}#engineChoice button:first-child{border-radius:6px 0 0 6px}#engineChoice button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+:is(header,.toolbar,footer,form) :is(button,input,select){line-height:20px}

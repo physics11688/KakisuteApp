@@ -213,9 +213,8 @@ const desk=[
  snippet("average","合計と平均","点数のリストから計算する",'scores = [«80, 65, 92»]\nprint("合計", sum(scores))\nprint("平均", sum(scores) / len(scores))')
 ];
 const others={
- c:[snippet("main","main","プログラムのはじまり","#include <stdio.h>\n\nint main(void)\n{\n    |\n    return 0;\n}"),snippet("表示","画面に表示","文字を表示する",'printf("«こんにちは»\\n");'),snippet("入力","数を入力","変数を作って、キーボードから整数を受け取る",'int «n»;\nprintf("数は？ ");\nscanf("%d", &n);'),snippet("for","for くり返し","決まった回数くり返す","for (int i = 0; i < «10»; i++) {\n    \n}"),snippet("while","while くり返し","条件が成り立つ間くり返す","while («条件») {\n    \n}"),snippet("if","if もし","条件で分ける","if («条件») {\n    \n}"),snippet("if","if / else","もし〜なら、そうでなければ","if («条件») {\n    \n} else {\n    \n}")],
- java:[snippet("Scanner","キーボードから入力","1行を受け取る",'java.util.Scanner sc = new java.util.Scanner(System.in);\nString «name» = sc.nextLine();'),snippet("for","for くり返し","決まった回数くり返す","for (int i = 0; i < «10»; i++) {\n    \n}"),snippet("while","while くり返し","条件が成り立つ間くり返す","while («条件») {\n    \n}"),snippet("if","if もし","条件で分ける","if («条件») {\n    \n}"),snippet("sout","画面に表示","println を入れる","System.out.println(|);")],
- go:[snippet("表示","画面に表示","文字を表示する",'fmt.Println("«こんにちは»")'),snippet("for","for くり返し","決まった回数くり返す","for i := 0; i < «10»; i++ {\n\t\n}"),snippet("if","if もし","条件で分ける","if «条件» {\n\t\n}"),snippet("iferr","エラー確認","err を調べる","if err != nil {\n\t|\n}")]
+ java:[snippet("for","for くり返し","決まった回数くり返す","for (int i = 0; i < «10»; i++) {\n    \n}"),snippet("while","while くり返し","条件が成り立つ間くり返す","while («条件») {\n    \n}"),snippet("if","if もし","条件で分ける","if («条件») {\n    \n}"),snippet("sout","画面に表示","println を入れる","System.out.println(|);")],
+ go:[snippet("for","for くり返し","決まった回数くり返す","for i := 0; i < «10»; i++ {\n\t\n}"),snippet("if","if もし","条件で分ける","if «条件» {\n\t\n}"),snippet("iferr","エラー確認","err を調べる","if err != nil {\n\t|\n}")]
 };
 // Names worth offering before they are imported.
 const autoImports={

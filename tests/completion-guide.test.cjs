@@ -82,8 +82,8 @@ test("lists, loops, text and f-strings",()=>{
  assert.deepEqual(names("sensor = ADC(14)\nsensor.|"),["read_u16"]);assert.ok(names("import sensor\nsensor.|").includes("dht11"));
 });
 test("C, Java and Go for beginners",()=>{
- assert.equal(accept("#inc|","#include <stdio.h>","c"),"#include <stdio.h>\n|");assert.ok(names("#include <ma|","c").includes("math.h"));
- assert.ok(names('printf("%|',"c").includes("%d"));assert.equal(at('printf("100%%|',"c").result,null);assert.ok(!names('printf("%|',"c").includes("%lf"));
+ assert.equal(accept("#inc|","#include <stdio.h>","c"),"#include <stdio.h>\n|");assert.ok(names("#include <ma|","c").includes("#include <math.h>"));
+ assert.ok(names('printf("%|',"c").some(x=>x.startsWith("%d")));assert.equal(at('printf("100%%|',"c").result,null);assert.ok(!names('printf("%|',"c").some(x=>x.startsWith("%lf")));
  assert.equal(accept("int main(void)\n{\n    表示|\n}","画面に表示","c"),'#include <stdio.h>\nint main(void)\n{\n    printf("«こんにちは»\\n");\n}');
  assert.ok(names("入力|","java").includes("キーボードから入力"));
  assert.equal(accept("package main\n\nfunc main() {\n\t表示|\n}","画面に表示","go"),'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("«こんにちは»")\n}');
