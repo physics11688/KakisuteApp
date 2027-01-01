@@ -82,7 +82,7 @@ func stepCode(lang,code string,line int)(string,error){
  lines:=strings.Split(code,"\n")
  if line<1||line>len(lines){return "",errors.New("行番号が範囲外です")}
  prefix:=strings.Join(lines[:line],"\n")
- if lang=="py"||lang=="uno"{return prefix+"\n",nil}
+ if lang=="py"||lang=="uno"{return closePython(prefix),nil}
  m:=mask(code);loc:=mainRE.FindStringIndex(m)
  if loc==nil{return "",errors.New("main が見つかりません")}
  start:=loc[1];depth:=1;end:=-1
@@ -91,10 +91,10 @@ func stepCode(lang,code string,line int)(string,error){
  cut:=len(prefix)
  if cut<start{return "",errors.New("main 内の行を選択してください")}
  if cut>=end{return code,nil}
- depth=0
- for _,r:=range m[start:cut]{if r=='{'{depth++};if r=='}'{depth--}}
- if depth!=0{return "",errors.New("ブロック途中では実行できません。閉じ括弧まで選択してください")}
- suffix:="\n";if lang=="c"{suffix+="    return 0;\n"}
+ // Inside a block: close what is open, so that the lines so far can run.
+ closing,ok:=closeBlocks(lang,m[start:cut]);if !ok{return "",errors.New("文の途中です。文の終わりの行を選んでください")}
+ if lang=="go"{prefix=ignoreGoImports(prefix,m[:cut]+m[end:])}
+ suffix:="\n"+closing;if lang=="c"{suffix+="    return 0;\n"}
  return prefix+suffix+code[end:],nil
 }
 type job struct{
@@ -104,6 +104,9 @@ type job struct{
  failure string
  engine string // for C: auto, gcc or pycc
  diagnostics []diagnostic // from pycc
+ files map[string]string // other tabs that a Python program imports
+ tracing bool // record the variables line by line
+ steps string // the record: one JSON object a line
  done bool
  cancel context.CancelFunc
  input io.WriteCloser
@@ -175,10 +178,12 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
  if err=os.WriteFile(path,[]byte(code),0600);err!=nil{j.log(err.Error());return}
  switch lang{
  case "py":
+  if err=writeModules(dir,name,j.files);err!=nil{break}
   var p string;var flags []string;p,flags,err=pythonCommand()
+  if err==nil&&j.tracing{err=j.tracePython(ctx,dir,p,flags,name,args);break}
   if err==nil{flags=append(flags,"-u");if interactive{flags=append(flags,"-i")};flags=append(flags,path);err=j.command(ctx,dir,p,append(flags,args...)...)}
  case "c":
-  if cEngine(j.engine)=="pycc"{err=j.runPycc(ctx,dir,name,args);break}
+  if j.tracing||cEngine(j.engine)=="pycc"{err=j.runPycc(ctx,dir,name,args);break}
   exe:=filepath.Join(dir,"program");if runtime.GOOS=="windows"{exe+=".exe"}
   compiler:=cCompiler()
   flags:=[]string{"-std=c17","-Wall","-Wextra","-Wshadow","-Wfloat-conversion","-fdiagnostics-color=never"}

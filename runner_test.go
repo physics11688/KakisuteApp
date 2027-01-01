@@ -15,7 +15,7 @@ func TestStepCode(t *testing.T){
  c:="#include <stdio.h>\nint main(){\n  puts(\"}\"); /* { */\n  puts(\"later\");\n}\n"
  got,e:=stepCode("c",c,3)
  if e!=nil||strings.Contains(got,"later")||!strings.Contains(got,"return 0;"){t.Fatalf("%s %v",got,e)}
- if _,e=stepCode("c","int main(){\nif(1){\nputs(\"a\");\n}\n}",3);e==nil{t.Fatal("incomplete block")}
+ if _,e=stepCode("c","int main(){\nif(1){\nputs(\"a\");\n}\n}",3);e!=nil{t.Fatal("incomplete block",e)}
 }
 func TestDetect(t *testing.T){
  if detect("int main(){}","","py")!="c"{t.Fatal("C detection")}

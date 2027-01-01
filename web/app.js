@@ -24,21 +24,31 @@ function highlight(force=false){
 }
 function syncScroll(){$("highlight").scrollTop=src.scrollTop;$("highlight").scrollLeft=src.scrollLeft;$("numbers").scrollTop=src.scrollTop}
 function position(){const lines=src.value.slice(0,src.selectionStart).split("\n");$("position").textContent=(lang==="uno"?board:lang).toUpperCase()+"  |  "+lines.length+":"+([...lines.at(-1)].length+1)}
-function remember(){drafts[lang]=src.value;clearTimeout(saving);saving=setTimeout(save,400)}
-function save(){drafts[lang]=src.value;const snapshot={lang,board,engine:cEngine,drafts:{...drafts},font:Number($("font").value),theme:$("theme").value};settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
-function switchLang(next,text,kind="command"){
+// The tabs of a language, made when they are first needed.
+const Tabs=globalThis.KakisuteTabs;let tabs={},storedTabs={};
+function tabsOf(l){return tabs[l]??=Tabs.unpack(l,storedTabs[l],drafts[l]??templates[l]??"")}
+function currentTab(){const row=tabsOf(lang);return row.list[row.at]}
+function keepText(){currentTab().text=src.value}
+function settingsNow(){
+ keepText();
+ // drafts: what versions without tabs read.
+ for(const [l,row] of Object.entries(tabs)){drafts[l]=row.list[row.at].text;storedTabs[l]=Tabs.pack(row)}
+ return {lang,board,engine:cEngine,drafts:{...drafts},tabs:{...storedTabs},font:Number($("font").value),theme:$("theme").value};
+}
+function remember(){keepText();clearTimeout(saving);saving=setTimeout(save,400)}
+function save(){const snapshot=settingsNow();settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
+function switchLang(next,text,kind="command",at=undefined){
  hideCompletion();hint.hidden=true;nativeBefore=null;
  if(historyReady){
   const old=activeHistory();old?.sync(editorState());old?.breakGroup();
  }
- drafts[lang]=src.value;lang=next;
- const baseline=drafts[next]??templates[next]??"";
- let h=activeHistory();
- if(!h){h=newHistory(baseline);histories.set(next,h)}
+ keepText();currentTab().scroll=src.scrollTop;const left=currentTab();lang=next;
+ if(at!==undefined)tabsOf(next).at=at;
+ const now=currentTab(),h=now.history??=newHistory(now.text);
  if(text!==undefined&&text!==h.current.text){
   h.record({text,start:text.length,end:text.length,direction:"none"},h.current,kind);
  }
- restoreEditorState(h.current);
+ restoreEditorState(h.current);if(now!==left)src.scrollTop=now.scroll||0;
  for(const b of document.querySelectorAll("[data-lang]"))b.classList.toggle("active",b.dataset.lang===lang);
  boardControls();highlight();remember();globalThis.KakisuteTools?.schedule();historyButtons();
 }
@@ -48,7 +58,11 @@ let controls="pc";const controlValues={pc:{args:"",interactive:true},uno:{args:"
 let board="uno";const Boards=globalThis.KakisuteBoards;
 for(const [id,b] of Object.entries(Boards.boards)){const o=document.createElement("option");o.value=id;o.textContent=b.name;$("board").append(o)}
 let samples=globalThis.KakisuteSamples;
-function showSamples(){$("samples").replaceChildren($("samples").options[0],...samples.map((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=s.name;return o}))}
+function showSamples(){
+ const groups=new Map(globalThis.KakisuteSampleGroups.map(name=>{const g=document.createElement("optgroup");g.label=name;return [name,g]}));
+ samples.forEach((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=s.name;groups.get(globalThis.KakisuteSampleGroup(s.name)).append(o)});
+ $("samples").replaceChildren($("samples").options[0],...[...groups.values()].filter(g=>g.children.length));
+}
 const unoTemplate=()=>templates["uno-first"]??(templates["uno-first"]=templates.uno);
 // Names, samples and limits follow the board. An untouched first program does too.
 function useBoard(id,quiet){
@@ -57,6 +71,8 @@ function useBoard(id,quiet){
  board=id;$("board").value=id;samples=Boards.samples(id)??globalThis.KakisuteSamples;showSamples();
  templates.uno=micro?samples[0].code:first;words.uno=micro?Boards.keywords:unoWords;
  engine.setBoard(Boards.dataset(id));globalThis.KakisuteErrorDetails.setMicropython(micro);
+ // Tabs in the background that still hold the first program.
+ for(const t of tabs.uno?.list??[])if(t.text===old&&!t.file&&!(lang==="uno"&&t===currentTab())){t.text=templates.uno;t.history=null}
  if(quiet)return;
  if(lang==="uno"&&src.value===old)switchLang("uno",templates.uno);else if(lang==="uno")highlight(true);
  boardControls();globalThis.KakisuteTools?.schedule();save();
@@ -70,7 +86,7 @@ const unoosEdition=document.documentElement.dataset.edition==="unoos";
 showSamples();
 $("samples").onchange=()=>{
  const s=samples[$("samples").value];$("samples").value="";if(!s||lang!=="uno")return;
- replace(s.code,0,src.value.length,0);src.scrollTop=0;globalThis.KakisuteTools?.schedule();message("「"+s.name+"」を開きました（戻すで元のコードに戻ります）");
+ replace(s.code,0,src.value.length,0);src.scrollTop=0;globalThis.KakisuteFiles.forget();globalThis.KakisuteTools?.schedule();message("「"+s.name+"」を開きました（戻すで元のコードに戻ります）");
 };
 // Show whether a board is plugged in. This only lists ports and opens none.
 let boardTimer,boardLook=0;
@@ -119,7 +135,7 @@ function boardControls(){
  const next=lang==="uno"?"uno":"pc",args=$("args"),interactive=$("interactive");
  if(next!==controls){controlValues[controls]={args:args.value,interactive:interactive.checked};controls=next;args.value=controlValues[next].args;interactive.checked=controlValues[next].interactive}
  args.placeholder=next==="uno"?"ポート（空欄なら自動で探します）":"コマンドライン引数";args.setAttribute("aria-label",next==="uno"?"ボードのポート":"コマンドライン引数");
- interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";$("interactiveChoice").hidden=!isPython(lang);if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
+ interactive.disabled=!isPython(lang);$("boardSave").hidden=$("samples").hidden=$("boardChoice").hidden=next!=="uno";$("draw").hidden=next!=="uno"||board!=="uno";$("engineChoice").hidden=lang!=="c";$("interactiveChoice").hidden=!isPython(lang);$("trace").hidden=lang!=="py"&&lang!=="c";globalThis.KakisuteGuideLinks?.follow();globalThis.KakisuteTabBar?.paint();globalThis.KakisuteVariables?.refresh();if(next==="uno")args.setAttribute("list","ports");else args.removeAttribute("list");watchBoards();
 }
 function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.length){
  return trackEdit(()=>{
@@ -130,11 +146,11 @@ function replace(text,start=src.selectionStart,end=src.selectionEnd,caret=text.l
  });
 }
 function applyTheme(value){
- const theme=["dark","light","ocean"].includes(value)?value:"dark";
+ const theme=[...$("theme").options].some(x=>x.value===value)?value:"dark";
  document.documentElement.dataset.theme=theme;$("theme").value=theme;
 }
 function font(){for(const e of [src,$("highlight"),$("numbers")])e.style.fontSize=$("font").value+"px";highlight()}
-function setBusy(v){if(busy===v)return;busy=v;$("run").disabled=v;$("step").disabled=v;$("stop").disabled=!v}
+function setBusy(v){if(busy===v)return;busy=v;$("run").disabled=v;$("step").disabled=v;$("trace").disabled=v;$("stop").disabled=!v}
 // The body of an explanation: the line, causes, steps, an example and a fix.
 function errorBody(original,line,language,code,found){
  const d=found?.source==="pycc"?globalThis.KakisuteErrorDetails.fromPycc(found,code):globalThis.KakisuteErrorDetails.detail({message:original,line,lang:language,code},engine),box=document.createElement("div");
@@ -159,12 +175,12 @@ let ran={lang:"",code:""};
 let lastHelpKey="";
 function renderRunHelp(stderr="",failure="",found=null){
  const key=stderr+"\u0000"+failure+"\u0000"+JSON.stringify(found);if(key===lastHelpKey)return;lastHelpKey=key;
- const panel=$("runHelp"),body=$("runHelpBody"),hints=found?.length?found.map(d=>({original:d.message,jp:d.message,line:d.line,severity:d.severity,found:d})):globalThis.KakisuteErrorHelp.runtimeHints(stderr,failure,ran.lang);
+ const panel=$("runHelp"),body=$("runHelpBody"),hints=found?.length?found.map(d=>({original:d.message,jp:d.message,line:d.line,severity:d.severity,found:d})):globalThis.KakisuteErrorHelp.runtimeHints(stderr,failure,ran.lang,Object.keys(ran.files||{}));
  panel.hidden=!hints.length;body.replaceChildren();
  for(const h of hints){
   const item=document.createElement("article"),jp=document.createElement("div"),en=document.createElement("small");
-  jp.className=h.severity;jp.textContent=(h.severity==="warning"?"警告":"エラー")+(h.line?"（"+h.line+"行目）":"")+"： "+h.jp;
-  en.textContent="原文: "+h.original;item.append(jp,errorBody(h.original,h.line,ran.lang,ran.code,h.found));if(!h.found)item.append(en);body.append(item)
+  jp.className=h.severity;jp.textContent=(h.severity==="warning"?"警告":"エラー")+(h.line?"（"+(h.file?h.file+" の":"")+h.line+"行目）":"")+"： "+h.jp;
+  en.textContent="原文: "+h.original;item.append(jp,errorBody(h.original,h.line,ran.lang,h.file?ran.files[h.file]:ran.code,h.found));if(!h.found)item.append(en);body.append(item)
  }
 }
 let pollTimer=null,runRequest=false,runEpoch=0,pollAgain=false;
@@ -183,6 +199,7 @@ async function poll(){
    muted=false;lastOutput=output;
   }
   if(!muted)renderRunHelp(s.stderr,s.failure,s.diagnostics);
+  if(s.done&&ran.trace){ran.trace=false;if(!globalThis.KakisuteVariables.show(s.steps,ran)&&!s.stderr&&!s.failure)message("変数の記録がありません")}
   setBusy(!s.done);
  }catch(e){message(e.message)}
  finally{
@@ -191,7 +208,7 @@ async function poll(){
   else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
  }
 }
-async function run(step=false,save=false){hideCompletion();hint.hidden=true;if(busy)return;ran={lang,code:src.value};runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked,save});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message("");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
@@ -199,8 +216,11 @@ async function readSource(file){
  try{return new TextDecoder("utf-8",{fatal:true}).decode(data)}
  catch{return new TextDecoder("shift_jis",{fatal:true}).decode(data)}
 }
-async function loadFile(file){try{await load(await readSource(file),file.name)}catch(e){message("ファイルの文字コードを判定できません: "+e.message)}}
-async function load(text,name=""){try{const next=await api("detect",{code:text,name,lang});switchLang(next,text)}catch(e){message(e.message)}}
+async function loadFile(file,handle=null){try{const text=await readSource(file),next=await api("detect",{code:text,name:file.name,lang});if(next!==lang)switchLang(next);
+ // An untouched first program makes room for the file.
+ if(!globalThis.KakisuteTabBar.pristine(currentTab())){if(!globalThis.KakisuteTabBar.add(file.name,text))return}else switchLang(lang,text);
+ globalThis.KakisuteFiles.opened(file.name,handle)}catch(e){message("ファイルの文字コードを判定できません: "+e.message)}}
+async function load(text,name=""){try{const next=await api("detect",{code:text,name,lang});switchLang(next,text);globalThis.KakisuteFiles?.forget();return true}catch(e){message(e.message);return false}}
 function printSnippet(){return trackEdit(()=>{const t={py:"print()",uno:"print()",c:'printf("\\n");',java:"System.out.println();",go:"fmt.Println()"}[lang];replace(t,src.selectionStart,src.selectionEnd,t.indexOf("(")+1);if(lang==="go")addGoImport("fmt")})}
 const engine=globalThis.KakisuteCompletion;
 const popup=$("suggest"),hint=$("signature");
@@ -342,21 +362,21 @@ src.addEventListener("keydown",e=>{if(e.isComposing||composing||e.keyCode===229|
  }
  if(e.key==="Backspace"&&a===b&&a>0&&/^ +$/.test(line)){e.preventDefault();replace("",a-(line.length%4||4),a);if(isPython(lang))scheduleCompletion();}
 });
-$("run").onclick=()=>run();$("boardSave").onclick=()=>run(false,true);$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("open").onclick=()=>$("file").click();$("file").onchange=async()=>{const f=$("file").files[0];if(f){await loadFile(f);$("file").value=""}};
-document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)await loadFile(f)});
-$("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
+$("run").onclick=()=>run();$("boardSave").onclick=()=>run(false,true);$("step").onclick=()=>run(true);$("stop").onclick=()=>api("stop",{}).catch(e=>message(e.message));$("paste").onclick=async()=>{try{await load(await navigator.clipboard.readText())}catch(e){message("クリップボードを読み込めません: "+e.message)}};$("file").onchange=async()=>{for(const f of [...$("file").files])await loadFile(f);$("file").value=""};
+document.addEventListener("dragover",e=>e.preventDefault());document.addEventListener("drop",async e=>{e.preventDefault();// The list is empty after the first wait.
+ const dropped=[...e.dataTransfer.items].filter(x=>x.kind==="file").map(x=>[x.getAsFile(),x.getAsFileSystemHandle?.().catch(()=>null)]);for(const [f,asked] of dropped){const handle=await asked||null;if(f)await globalThis.KakisuteFiles.openOne(f,handle)}});
+$("clear").onclick=()=>{if(!historyReady||composing||src.value===templates[lang])return;switchLang(lang,templates[lang],"clear");globalThis.KakisuteFiles.forget();message("クリアしました（戻す / Ctrl・Cmd + Z で復元）")};
 $("vscode").onclick=()=>api("vscode",{lang,code:src.value}).then(p=>message("保存: "+p)).catch(e=>message(e.message));$("font").onchange=()=>{font();remember()};$("theme").onchange=()=>{applyTheme($("theme").value);if(initialized)save()};$("clearOutput").onclick=()=>{out.textContent="";muted=true;renderRunHelp()};$("stdin").onsubmit=async e=>{e.preventDefault();try{await api("input",{input:$("input").value});$("input").value=""}catch(e){message(e.message)}};
 for(const b of document.querySelectorAll("[data-lang]"))b.onclick=()=>switchLang(b.dataset.lang);
-document.addEventListener("keydown",e=>{if($("shortcutsDialog").open||e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
+document.addEventListener("keydown",e=>{if(document.querySelector("dialog[open]")||e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();let action;if(e.shiftKey){action={enter:()=>run()," ":()=>run(true),v:()=>$("vscode").click(),p:()=>$("paste").click(),c:()=>$("clear").click()}[k]}else{action={p:printSnippet," ":()=>{src.focus();complete(true)}}[k]}if(action){e.preventDefault();action()}});
 
 // The browser's native undo stack cannot reliably include our programmatic
-// edits. Track ordinary input and editor commands in one per-language history.
+// edits. Track ordinary input and editor commands in one history per tab.
 const {History}=globalThis.KakisuteHistory;
-const histories=new Map();
 let historyReady=false,historyDepth=0,historyBefore=null,nativeBefore=null,compositionBefore=null,restoringHistory=false;
 function editorState(){return {text:src.value,start:src.selectionStart,end:src.selectionEnd,direction:src.selectionDirection}}
 function newHistory(text){return new History({text,start:text.length,end:text.length,direction:"none"})}
-function activeHistory(){return histories.get(lang)}
+function activeHistory(){return currentTab().history}
 function historyButtons(){
  const h=activeHistory();
  $("undo").disabled=!historyReady||composing||!h?.canUndo;
@@ -514,15 +534,14 @@ async function openLive(){
 window.addEventListener("pagehide",()=>{
  pageLeaving=true;clearTimeout(liveRetry);clearTimeout(saving);clearTimeout(pollTimer);
  if(initialized){
-  drafts[lang]=src.value;
-  fetch("/api/settings",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify({lang,board,drafts,font:Number($("font").value),theme:$("theme").value}),keepalive:true}).catch(()=>{});
+  fetch("/api/settings",{method:"POST",headers:{"X-Kakisute-Token":token,"Content-Type":"application/json"},body:JSON.stringify(settingsNow()),keepalive:true}).catch(()=>{});
  }
  liveController?.abort();liveController=null;
 });
 window.addEventListener("pageshow",e=>{if(e.persisted){pageLeaving=false;openLive();poll()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&initialized)save()});
 openLive();
-(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);cEngine=x.settings.engine||"auto";autoEngine=x.autoEngine;showEngine();src.value=drafts[lang]??templates[lang]??"";histories.set(lang,newHistory(src.value));historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
+(async()=>{try{const x=await api("settings");templates=x.templates;if(unoosEdition)$("format").hidden=!x.python;drafts=x.settings.drafts;storedTabs=x.settings.tabs||{};$("font").value=String(x.settings.font);applyTheme(x.settings.theme);lang=x.settings.lang;useBoard(x.settings.board,true);cEngine=x.settings.engine||"auto";autoEngine=x.autoEngine;showEngine();src.value=currentTab().text;currentTab().history=newHistory(src.value);historyReady=true;switchLang(lang);font();initialized=true;poll()}catch(e){message(e.message)}})();
 const shortcutsDialog=$("shortcutsDialog");
 let shortcutPreviousFocus=null;
 $("shortcutsOpen").onclick=()=>{
