@@ -1,0 +1,76 @@
+import java.util.*;
+import java.util.function.*;
+
+public class Main {
+    enum Color { RED, BLUE }
+    interface Shape { double area(); }
+    static class Sq implements Shape {
+        double s;
+        Sq(double s) { this.s = s; }
+        public double area() { return s * s; }
+    }
+    static int fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); }
+    public static void main(String[] args) throws Exception {
+        int[] a = {3, 1, 2};
+        int[][] g = {
+            {1, 2},
+            {3, 4}
+        };
+        Color c = Color.RED;
+        switch (c) {
+            case RED:
+                System.out.println("r");
+                break;
+            default:
+                System.out.println("b");
+        }
+        String s = switch (c) {
+            case RED -> "x";
+            default -> "y";
+        };
+        Runnable r = () -> {
+            System.out.println("run");
+        };
+        r.run();
+        List<Integer> xs = new ArrayList<>(List.of(3, 1));
+        xs.forEach(x -> {
+            System.out.println(x);
+        });
+        Shape sh = new Shape() {
+            public double area() {
+                return 1;
+            }
+        };
+        try (Scanner sc = new Scanner(System.in)) {
+            while (sc.hasNext()) {
+                System.out.println(sc.next());
+            }
+        } catch (RuntimeException e) {
+            System.out.println(e);
+        } finally {
+            System.out.println("f");
+        }
+        synchronized (xs) {
+            xs.add(1);
+        }
+        String t = """
+            a { b
+            """;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                System.out.print(i * j);
+        if (a.length > 2)
+        {
+            System.out.println("yes");
+        }
+        else
+        {
+            System.out.println("no");
+        }
+        int k = 0;
+        while (true) {
+            if (k++ > 3) break;
+        }
+        System.out.println(fact(3) + s + t + g[0][0] + sh.area());
+    }
+}

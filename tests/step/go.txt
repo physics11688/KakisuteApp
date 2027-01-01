@@ -1,0 +1,113 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	f "fmt"
+	"math"
+	"os"
+	"sort"
+	"time"
+)
+
+type Animal interface {
+	Name() string
+}
+
+type Dog struct {
+	name string
+	age  int
+}
+
+func (d Dog) Name() string { return d.name }
+
+func div(a, b int) (int, error) {
+	if b == 0 {
+		return 0, errors.New("zero")
+	}
+	return a / b, nil
+}
+
+func main() {
+	const limit = 3
+	type point struct {
+		x, y int
+	}
+	p := point{1, 2}
+	p2 := &point{
+		x: 1,
+		y: 2,
+	}
+	var (
+		a int
+		b = "x"
+	)
+	dogs := []Dog{
+		{"a", 1},
+		{"b", 2},
+	}
+	sort.Slice(dogs, func(i, j int) bool {
+		return dogs[i].age < dogs[j].age
+	})
+	add := func(x, y int) int {
+		z := x + y
+		return z
+	}
+	var any1 interface{} = 3
+	switch v := any1.(type) {
+	case int:
+		f.Println("int", v)
+	case string:
+		f.Println("str")
+	default:
+		w := v
+		f.Println(w)
+	}
+	switch a {
+	case 1, 2:
+		f.Println("x")
+	}
+	ch := make(chan int)
+	go func() {
+		ch <- 1
+	}()
+	select {
+	case m := <-ch:
+		f.Println(m)
+	case <-time.After(time.Second):
+		f.Println("late")
+	}
+	if q, err := div(1, 2); err != nil {
+		f.Println(err)
+	} else if q > 3 {
+		f.Println("big")
+	} else {
+		f.Println(q)
+	}
+outer:
+	for i := 0; i < limit; i++ {
+		for j := range dogs {
+			if j == 1 {
+				continue outer
+			}
+		}
+	}
+	defer func() {
+		r := recover()
+		f.Println(r)
+	}()
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		t := sc.Text()
+		f.Println(t, `raw {
+ string`)
+	}
+	x, y := 1, 2
+	x, z := 3, 4
+	f.Println(add(x, y), z, b, p, p2, math.Sqrt(4))
+	m := map[string]int{}
+	m["a"]++
+	for k, v := range m {
+		f.Println(k, v)
+	}
+}

@@ -35,8 +35,9 @@ function settingsNow(){
  for(const [l,row] of Object.entries(tabs)){drafts[l]=row.list[row.at].text;storedTabs[l]=Tabs.pack(row)}
  return {lang,board,engine:cEngine,drafts:{...drafts},tabs:{...storedTabs},font:Number($("font").value),theme:$("theme").value};
 }
-function remember(){keepText();clearTimeout(saving);saving=setTimeout(save,400)}
-function save(){const snapshot=settingsNow();settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).catch(e=>message(e.message));return settingsQueue}
+let edits=0,savedEdits=0;
+function remember(){edits++;keepText();clearTimeout(saving);saving=setTimeout(save,400)}
+function save(){const snapshot=settingsNow(),upTo=edits;settingsQueue=settingsQueue.catch(()=>{}).then(()=>api("settings",snapshot)).then(()=>{savedEdits=upTo}).catch(e=>message(e.message));return settingsQueue}
 function switchLang(next,text,kind="command",at=undefined){
  hideCompletion();hint.hidden=true;nativeBefore=null;
  if(historyReady){
@@ -531,6 +532,11 @@ async function openLive(){
   if(!pageLeaving){clearTimeout(liveRetry);liveRetry=setTimeout(openLive,750)}
  }
 }
+// Browsers let a closing page send 64 KB. With more to save, ask to wait instead.
+window.addEventListener("beforeunload",e=>{
+ if(!initialized||savedEdits===edits||new Blob([JSON.stringify(settingsNow())]).size<60000)return;
+ save();e.preventDefault();
+});
 window.addEventListener("pagehide",()=>{
  pageLeaving=true;clearTimeout(liveRetry);clearTimeout(saving);clearTimeout(pollTimer);
  if(initialized){

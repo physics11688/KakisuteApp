@@ -509,3 +509,7 @@ header,.runbar{background:var(--panel)}header{padding:8px 14px}header label,.run
 .sep{width:1px;height:18px;margin:0 6px;background:var(--border)}.console>.toolbar{padding:4px 12px;min-height:39px}#clearOutput{border-color:transparent;background:transparent;padding:5px 9px;font-size:13px}#clearOutput:hover{background:var(--hover)}
 @media(max-width:1199px){.console:has(#variables:not([hidden])){flex:4}}.console #stdin{flex:none}
 @media(max-width:1500px){.wide-only{display:none}}
+#update{background:var(--accent);border-color:var(--accent-border);color:#fff;padding:5px 10px;white-space:nowrap}
+#updateDialog{width:min(460px,calc(100vw - 28px));border:1px solid var(--popup-border);border-radius:14px;background:var(--popup);color:var(--popup-fg);box-shadow:0 16px 60px var(--shadow);padding:20px 22px}#updateDialog::backdrop{background:#0008}#updateDialog h2{margin:0 0 6px;font-size:20px}#updateDialog li{margin:5px 0;line-height:1.6}#updateText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}#updateText.error{color:var(--error)}
+@media(min-width:1000px) and (max-width:1400px){.editbar{gap:2px}.editbar button{padding-left:6px;padding-right:6px}.editbar .sep{margin:0 2px}}
+@media(max-width:600px){body{height:auto;min-height:100%}main,.editing,.console{flex:none}.editing .editor{flex:none;height:max(240px,40vh)}#output{flex:none;height:auto;min-height:120px;max-height:50vh}#stdin input{min-width:0}header{padding-left:8px;padding-right:8px}}

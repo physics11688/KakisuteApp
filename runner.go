@@ -82,7 +82,7 @@ func stepCode(lang,code string,line int)(string,error){
  lines:=strings.Split(code,"\n")
  if line<1||line>len(lines){return "",errors.New("行番号が範囲外です")}
  prefix:=strings.Join(lines[:line],"\n")
- if lang=="py"||lang=="uno"{return closePython(prefix),nil}
+ if lang=="py"||lang=="uno"{return closePython(prefix)}
  m:=mask(code);loc:=mainRE.FindStringIndex(m)
  if loc==nil{return "",errors.New("main が見つかりません")}
  start:=loc[1];depth:=1;end:=-1
@@ -91,9 +91,13 @@ func stepCode(lang,code string,line int)(string,error){
  cut:=len(prefix)
  if cut<start{return "",errors.New("main 内の行を選択してください")}
  if cut>=end{return code,nil}
+ // Cut inside a string or a comment?
+ if probe:=mask(code[:cut]+"\n;");probe[len(probe)-1]!=';'{return "",errMiddle}
+ if strings.HasSuffix(strings.TrimRight(prefix," \t\r"),"\\"){return "",errMiddle}
+ next:="";if line<len(lines){next=lines[line]}
  // Inside a block: close what is open, so that the lines so far can run.
- closing,ok:=closeBlocks(lang,m[start:cut]);if !ok{return "",errors.New("文の途中です。文の終わりの行を選んでください")}
- if lang=="go"{prefix=ignoreGoImports(prefix,m[:cut]+m[end:])}
+ closing,ok:=closeBlocks(lang,m[start:cut],next);if !ok{return "",errMiddle}
+ if lang=="go"{prefix=ignoreGoImports(dropGoLabels(prefix,m[:cut]),m[:cut]+m[end:])}
  suffix:="\n"+closing;if lang=="c"{suffix+="    return 0;\n"}
  return prefix+suffix+code[end:],nil
 }

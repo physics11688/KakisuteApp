@@ -2579,8 +2579,13 @@ def cformat(fmt, args):
             if isinstance(v, float): raise CRun('%%%s に小数が渡されました' % c)
             v &= (1 << bits) - 1
             if c in 'di' and v >> (bits - 1): v -= 1 << bits
+            if c in 'uxXo': fl = fl.replace('+', '').replace(' ', '')    # 符号は符号付きの整数だけ
             if c == 'u': c = 'd'
-            if '#' in fl and (v == 0 or c == 'o'): fl, v, c = fl.replace('#', ''), v, c
+            if '#' in fl and (v == 0 or c == 'o'):
+                fl = fl.replace('#', '')
+                n = len('%o' % v) + 1    # 先頭に 0 がつく長さ
+                if v and pr: pr = '.%d' % max(n, int(pr[1:] or 0))
+                elif v and not ('0' in fl and '-' not in fl and int(w or 0) >= n): pr = '.%d' % n
             if pr:
                 fl = fl.replace('0', '')
                 if pr == '.': pr = '.0'

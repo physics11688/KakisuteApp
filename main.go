@@ -76,6 +76,7 @@ type app struct {
  jobs sync.WaitGroup
  stopping bool
  checkSlot chan struct{}
+ updater *updater
 }
 func respond(w http.ResponseWriter,v any){w.Header().Set("Content-Type","application/json; charset=utf-8");json.NewEncoder(w).Encode(v)}
 func fail(w http.ResponseWriter,err error){w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusBadRequest);respond(w,map[string]string{"error":err.Error()})}
@@ -95,6 +96,7 @@ func(a *app) api(w http.ResponseWriter,r *http.Request){
   if a.life==nil{http.NotFound(w,r);return}
   a.life.stream(w,r);return
  }
+ if r.URL.Path=="/api/update"||r.URL.Path=="/api/restart"{a.updateAPI(w,r);return}
  if r.Method=="GET"&&r.URL.Path=="/api/status"{
   a.mu.Lock();j:=a.current;a.mu.Unlock();if j==nil{respond(w,map[string]any{"output":"","done":true});return}
   s,d:=j.snapshot();stderr,failure:=j.errorSnapshot();j.mu.Lock();found:=j.diagnostics;steps:="";if d{steps=j.steps};j.mu.Unlock()
@@ -172,7 +174,7 @@ func(a *app) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Query().Get("token")!=a.token{http.Error(w,"Forbidden",403);return}
   b:=indexPage();w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b);return
  }
- name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="variables.js"&&name!="files.js"&&name!="tabs.js"&&name!="tab-bar.js"&&name!="guide.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
+ name:=strings.TrimPrefix(r.URL.Path,"/");if name!="app.js"&&name!="variables.js"&&name!="files.js"&&name!="tabs.js"&&name!="tab-bar.js"&&name!="guide.js"&&name!="update.js"&&name!="completion.js"&&name!="boards.js"&&name!="completion-python.js"&&name!="completion-c.js"&&name!="completion-guide.js"&&name!="history.js"&&name!="line-commands.js"&&name!="editor-tools.js"&&name!="error-help.js"&&name!="error-school.js"&&name!="completion-data.js"&&name!="completion-types.js"&&name!="error-details.js"&&name!="samples.js"&&name!="drawing.js"&&name!="style.css"&&name!="icon.svg"&&name!="icon.ico"{http.NotFound(w,r);return}
  b,e:=assets.ReadFile("web/"+name);if e!=nil{http.NotFound(w,r);return}
  if name=="icon.svg"&&len(editionIcon)>0{b=editionIcon}
  if strings.HasSuffix(name,".js"){w.Header().Set("Content-Type","text/javascript; charset=utf-8")}else if name=="icon.svg"{w.Header().Set("Content-Type","image/svg+xml")}else if name=="icon.ico"{w.Header().Set("Content-Type","image/x-icon")}else{w.Header().Set("Content-Type","text/css; charset=utf-8")};w.Write(b)
@@ -204,7 +206,7 @@ func runApp(foreground bool) (result error) {
  b:=make([]byte,32);if _,e=rand.Read(b);e!=nil{return e}
  l,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{return e};defer l.Close()
  ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer cancel()
- a:=&app{token:hex.EncodeToString(b),dir:dir,host:l.Addr().String(),life:newBrowserLifetime(time.Now()),runContext:ctx,checkSlot:make(chan struct{},1)}
+ a:=&app{token:hex.EncodeToString(b),dir:dir,host:l.Addr().String(),life:newBrowserLifetime(time.Now()),runContext:ctx,checkSlot:make(chan struct{},1),updater:newUpdater()}
  url:="http://"+a.host+"/?token="+a.token
  if foreground{fmt.Println("Kakisute:",url);fmt.Println("タブを閉じると終了します。")}
  srv:=&http.Server{Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,BaseContext:func(net.Listener)context.Context{return ctx}}
@@ -229,6 +231,7 @@ func runApp(foreground bool) (result error) {
 }
 
 func main(){
+ if len(os.Args)>1&&os.Args[1]=="--version"{version,_:=splitVersion(versionFile);fmt.Println(version);return}
  foreground:=len(os.Args)>1&&os.Args[1]=="--foreground"
  child:=len(os.Args)>1&&os.Args[1]=="--background-child"
  if !foreground&&!child{
