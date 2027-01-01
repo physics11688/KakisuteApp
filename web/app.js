@@ -184,6 +184,9 @@ function renderRunHelp(stderr="",failure="",found=null){
   en.textContent="原文: "+h.original;item.append(jp,errorBody(h.original,h.line,ran.lang,h.file?ran.files[h.file]:ran.code,h.found));if(!h.found)item.append(en);body.append(item)
  }
 }
+// Short programs end at once: look often at first, then less.
+let runStart=0;
+const pollDelay=()=>{const t=performance.now()-runStart;return t<1000?25:t<3000?100:250};
 let pollTimer=null,runRequest=false,runEpoch=0,pollAgain=false;
 async function poll(){
  if(pageLeaving||runRequest)return;
@@ -206,12 +209,12 @@ async function poll(){
  finally{
   polling=false;
   if(pollAgain&&!pageLeaving&&!runRequest){pollAgain=false;pollTimer=setTimeout(poll,0)}
-  else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,250);
+  else if(busy&&!pageLeaving&&!runRequest)pollTimer=setTimeout(poll,pollDelay());
  }
 }
 // Programs for a board mostly never end.
 const stopHint="見たいところまで動いたら ■ 停止 を押してください。そこまでの変数の動きが見られます";
-async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteLive?.cancel();globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
+async function run(step=false,save=false,trace=false){hideCompletion();hint.hidden=true;if(busy)return;keepText();ran={lang,code:src.value,trace,tab:currentTab(),files:lang==="py"?Tabs.imported(tabsOf(lang)):{}};globalThis.KakisuteLive?.cancel();globalThis.KakisuteVariables?.hide();runEpoch++;runRequest=true;runStart=performance.now();setBusy(true);muted=false;lastOutput="";out.textContent="";renderRunHelp();try{const line=src.value.slice(0,src.selectionEnd).split("\n").length;await api("run",{lang,files:ran.files,board,engine:cEngine,code:src.value,args:$("args").value,line:step?line:0,interactive:isPython(lang)&&$("interactive").checked&&!trace,save,trace});if(step){const i=src.value.indexOf("\n",src.selectionEnd);if(i!==-1)src.setSelectionRange(i+1,i+1);position()}message(trace&&ran.lang==="uno"?stopHint:"");runRequest=false;await poll()}catch(e){runRequest=false;setBusy(false);message(e.message)}}
 async function readSource(file){
  const data=new Uint8Array(await file.arrayBuffer());
  if(data[0]===0xff&&data[1]===0xfe)return new TextDecoder("utf-16le").decode(data);
