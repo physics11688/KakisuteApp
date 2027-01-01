@@ -51,6 +51,9 @@ jobs:
       - run: node --test tests/drawing.test.cjs
       - run: node --check web/editor-tools.js
       - run: node --check web/error-help.js
+      - run: node --check web/error-school.js
+      - run: node --check web/completion-data.js
+      - run: node --check web/completion-types.js
       - run: node --check web/error-details.js
       - run: node --test tests/error-help.test.cjs
       - run: node --test tests/error-details.test.cjs

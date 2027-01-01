@@ -217,7 +217,13 @@ function placePopups(){
  if(popup.hidden&&hint.hidden)return;
  const p=caretPoint(),box=src.parentElement,w=box.clientWidth,h=box.clientHeight;
  function place(el,y){el.style.left=Math.max(0,Math.min(p.x,w-el.offsetWidth-4))+"px";el.style.top=Math.max(0,Math.min(y,h-el.offsetHeight-4))+"px"}
- if(!popup.hidden){const below=p.y+p.h+3;place(popup,below+popup.offsetHeight<=h?below:p.y-popup.offsetHeight-3)}
+ if(!popup.hidden){
+  // Never cover the line being written: shrink on the roomier side instead.
+  popup.style.maxHeight="";
+  const below=p.y+p.h+3,up=p.y-3,down=h-below-4,under=popup.offsetHeight<=down||down>=up;
+  if(popup.offsetHeight>(under?down:up))popup.style.maxHeight=Math.max(56,under?down:up)+"px";
+  place(popup,under?below:up-popup.offsetHeight);
+ }
  if(!hint.hidden){const above=p.y-hint.offsetHeight-4;place(hint,above>=0?above:(!popup.hidden?parseFloat(popup.style.top)+popup.offsetHeight+4:p.y+p.h+3))}
 }
 function updateSignature(){
@@ -257,7 +263,7 @@ function acceptCompletion(index=selected){
  return trackEdit(()=>{
  const {start,end,rows}=completion,row=rows[index];
  if(!row)return;
- if(isPython(lang)||row.insert!==undefined){
+ if(lang!=="c"||row.insert!==undefined){
   const edit=engine.acceptEdit(lang,src.value,start,end,row);
   hideCompletion();accepting=true;
   try{replace(edit.text,0,src.value.length,edit.start);src.setSelectionRange(edit.start,edit.end)}finally{accepting=false}
@@ -284,7 +290,6 @@ function acceptCompletion(index=selected){
    message("追加: "+addition.text.trim());
   }
  }
- if(lang==="go"&&row.detail&&row.call&&src.value.slice(0,src.selectionStart).includes("."))addGoImport(row.detail);
  position();updateSignature();
  });
 }

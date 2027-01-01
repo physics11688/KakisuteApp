@@ -158,20 +158,28 @@ const general=[
  [/EOFError|NoSuchElementException/,"",["実行してから、下の入力欄に値を入れて「送信」を押す"]],
  [/cannot find|executable file not found/,"",["使う言語の開発環境をインストールする","インストール後に Kakisute を起動し直す"]]
 ];
+const school=typeof module!=="undefined"&&module.exports?require("./error-school.js"):root.KakisuteErrorSchool;
 // UnoPython's messages are short; matching them elsewhere would mislead.
 function find(message,lang=""){
- for(const list of lang==="uno"?(micropython?[linking,micro,connection,general]:[board,connection,general]):[general])for(const row of list)if(row[0].test(message))return {what:row[1],steps:row[2],good:row[3]||""};
+ const own=school.find(message,lang);if(own)return own;
+ for(const list of lang==="uno"?[...(micropython?[linking,micro,connection]:[board,connection]),null,general]:[general]){
+  // While typing, the board tab is checked by the PC's Python.
+  if(!list){const d=school.find(message,"py");if(d)return d;continue}
+  for(const row of list)if(row[0].test(message))return {what:row[1],steps:row[2],good:row[3]||""};
+ }
  return null;
 }
 // Mistakes that can be seen in the line itself, whatever the message says.
 function lineCauses(lang,text,masked){
  const found=[],add=(why,to)=>found.push({why,to});
  const wide=masked.match(/[\uff01-\uff5e\u3000\u201c\u201d\u2018\u2019]/);
- if(wide){const half=wide[0]==="\u3000"?" ":/[\u201c\u201d]/.test(wide[0])?'"':/[\u2018\u2019]/.test(wide[0])?"'":String.fromCharCode(wide[0].charCodeAt(0)-0xfee0);add("全角の「"+(wide[0]==="\u3000"?"空白":wide[0])+"」が入っています。半角にしましょう。",{from:wide[0],to:half})}
+ if(wide){const half=wide[0]==="\u3000"?" ":/[\u201c\u201d]/.test(wide[0])?'"':/[\u2018\u2019]/.test(wide[0])?"'":String.fromCharCode(wide[0].charCodeAt(0)-0xfee0);add("全角の「"+(wide[0]==="\u3000"?"空白":wide[0])+"」が入っています。半角にしましょう。",[...masked.matchAll(/[\uff01-\uff5e\u3000\u201c\u201d\u2018\u2019]/g)].length>1?{narrow:masked}:{from:wide[0],to:half})}
+ if((lang==="java"||lang==="go")){const k=masked.match(/^\s*(?:(?:int|double|String|boolean|char|long|float)\s+|var\s+)(class|new|for|if|else|while|int|double|char|this|static|return|switch|case|func|type|range|package|import|map)\b\s*(?==|;)/)||lang==="go"&&masked.match(/^\s*(func|type|range|package|import|map|for|if|else|switch|case|var)\s*:=/);if(k)add("「"+k[1]+"」は決まった意味の言葉なので、変数の名前にできません。",{word:k[1],to:"my"+k[1][0].toUpperCase()+k[1].slice(1)})}
  if(lang!=="py"&&lang!=="uno")return found;
  const head=masked.trim();
- if(/^(?:if|elif|else|for|while|def|class|try|except|finally)\b/.test(head)&&!/:\s*(?:\S.*)?$/.test(head.replace(/\[[^\]]*\]|\{[^}]*\}/g,"")))add("行の最後にコロン（:）がありません。",{append:":"});
- if(/^(?:if|elif|while)\b[^=!<>]*[^=!<>:]=[^=]/.test(head))add("比べるときは = ではなく == を使います。= は値を入れる記号です。");
+ if(/^(?:if|elif|else|for|while|def|class|try|except|finally)\b(?!\s*=)/.test(head)&&!/:\s*(?:\S.*)?$/.test(head.replace(/\[[^\]]*\]|\{[^}]*\}/g,"")))add("行の最後にコロン（:）がありません。",{append:":"});
+ if(/^(?:if|elif|while)\b[^=!<>]*[^=!<>:]=[^=<>]/.test(head))add("比べるときは = ではなく == を使います。= は値を入れる記号です。");
+ if(/=[<>]/.test(head))add("「"+head.match(/=[<>]/)[0]+"」は順番が逆です。"+head.match(/=([<>])/)[1]+"= と書きます。",{from:head.match(/=[<>]/)[0],to:head.match(/=([<>])/)[1]+"="});
  if(/^else\s+if\b/.test(head))add("Pythonでは else if を elif と書きます。",{from:"else if",to:"elif"});
  if(/\+\+|--\s*$/.test(head))add("Pythonに ++ や -- はありません。x += 1 と書きます。");
  for(const [bad,good] of [["&&","and"],["||","or"]])if(head.includes(bad))add("Pythonでは "+bad+" の代わりに "+good+" を使います。",{from:bad,to:good});
@@ -192,7 +200,10 @@ function lineCauses(lang,text,masked){
 function applyLine(code,line,change){
  const lines=code.split("\n"),old=lines[line-1];if(old===undefined)return null;
  let next=old;
- if(change.append)next=old.replace(/\s*(#.*)?$/,(m,c)=>change.append+(c?"  "+c:""));
+ if(change.narrow){
+  const half=c=>c==="\u3000"?" ":/[\u201c\u201d]/.test(c)?'"':/[\u2018\u2019]/.test(c)?"'":String.fromCharCode(c.charCodeAt(0)-0xfee0);let quoted="";
+  next=[...old].map((c,i)=>{if(!/[\uff01-\uff5e\u3000\u201c\u201d\u2018\u2019]/.test(c)||change.narrow[i]!==c)return c;const q=/[\u201c\u201d\u2018\u2019]/.test(c);if(q){quoted=quoted?"":c;return half(c)}return quoted?c:half(c)}).join("");
+ }else if(change.append)next=old.replace(/\s*(#.*)?$/,(m,c)=>change.append+(c?"  "+c:""));
  else if(change.word)next=old.replace(new RegExp("(?<![\\w.])"+change.word+"(?!\\w)"),()=>change.to);
  else next=old.replace(change.from,()=>change.to);
  if(next===old)return null;
@@ -201,15 +212,17 @@ function applyLine(code,line,change){
 // engine is the completion engine; without code only general advice is given.
 function detail({message,line=0,lang="",code=""},engine){
  const entry=find(String(message||""),lang)||{what:"",steps:[],good:""};
- const result={what:entry.what,steps:entry.steps,good:entry.good,source:"",causes:[],fix:null};
+ const result={what:entry.what,steps:entry.steps,good:entry.good,...(entry.words?.length?{words:entry.words}:{}),source:"",causes:[],fix:null};
  const source=line>0?code.split("\n")[line-1]:undefined;
  if(source===undefined)return result;
  result.source=source;
  const masked=engine?engine.maskLine(lang,code,line):source;
  const fix=(label,next)=>{if(next&&!result.fix)result.fix={label,code:next}};
+ const own=(lang!=="uno"||entry.words)&&school.fix(String(message||""),lang==="uno"?"py":lang,code,line);if(own)fix(own.label,own.code);
  for(const cause of lineCauses(lang,source,masked)){
+  const same=/コロン/.test(cause.why)&&/コロン/.test(result.what);if(same&&lang==="py"){if(cause.to)fix("行の最後に : を付ける",applyLine(code,line,cause.to));continue}
   result.causes.push(cause.why);
-  if(cause.to)fix(cause.to.append?"行の最後に "+cause.to.append+" を付ける":"「"+(cause.to.word||cause.to.from)+"」を「"+cause.to.to+"」に直す",applyLine(code,line,cause.to));
+  if(cause.to)fix(cause.to.narrow?"全角の記号をまとめて半角に直す":cause.to.append?"行の最後に "+cause.to.append+" を付ける":"「"+(cause.to.word||cause.to.from)+"」を「"+cause.to.to+"」に直す",applyLine(code,line,cause.to));
  }
  const mistake=engine?.findMistake(lang,code,line,String(message||""));
  if(mistake?.name){
@@ -217,7 +230,7 @@ function detail({message,line=0,lang="",code=""},engine){
   if(mistake.imports){result.causes.push("「"+n+"」を使う前に import が必要です。");fix("import を追加する",mistake.code)}
   else if(mistake.guess){result.causes.push("「"+n+"」は「"+mistake.guess+"」の打ち間違いかもしれません。");fix("「"+n+"」を「"+mistake.guess+"」に直す",applyLine(code,line,{word:n,to:mistake.guess})??applyLine(code,line,{from:"."+n,to:"."+mistake.guess}))}
   else if(mistake.choices?.length)result.causes.push("「"+n+"」はありません。使えるのは "+mistake.choices.slice(0,8).join("、")+" です。");
-  else result.causes.push("「"+n+"」という名前が見つかりません。");
+  else if(!result.what.includes("「"+n+"」"))result.causes.push("「"+n+"」という名前が見つかりません。");
  }
  return result;
 }

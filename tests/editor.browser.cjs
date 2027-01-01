@@ -129,6 +129,14 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await source.press("Control+a");await page.keyboard.type("math.");
   await page.locator('#suggest button').filter({hasText:"sqrt()"}).first().waitFor({state:"visible"});
   await page.keyboard.type("sq");await source.press("Tab");assert.equal(await source.inputValue(),"math.sqrt()");
+  // The list stays clear of the line being written, and Java adds its import.
+  await page.locator('button[data-lang="java"]').click();
+  await source.press("Control+a");await page.keyboard.insertText("public class Main {\n  public static void main(String[] args) {\n    String s = \"a\";\n\n\n\n    s");await page.keyboard.type(".");
+  await page.locator('#suggest button').filter({hasText:"length()"}).first().waitFor({state:"visible"});
+  assert.ok(await page.evaluate(()=>{const list=document.querySelector("#suggest").getBoundingClientRect(),area=document.querySelector("textarea"),style=getComputedStyle(area),line=area.getBoundingClientRect().top+parseFloat(style.paddingTop)+6*parseFloat(style.lineHeight)-area.scrollTop;return list.bottom<=line+1||list.top>=line+parseFloat(style.lineHeight)-1}));
+  await source.press("Control+a");await page.keyboard.type("ArrayLis");await page.locator("#suggest").waitFor({state:"visible"});await source.press("Tab");
+  assert.equal(await source.inputValue(),"import java.util.ArrayList;\n\nArrayList");
+  await page.locator('button[data-lang="py"]').click();
   await source.press("Control+a");await page.keyboard.type("# pri");assert.equal(await page.locator("#suggest").isHidden(),true);
   await source.press("Control+a");await page.keyboard.type("pri");await source.press("Escape");assert.equal(await page.locator("#suggest").isHidden(),true);
   assert.equal(await source.inputValue(),"pri");

@@ -71,6 +71,19 @@ func pythonTool(ctx context.Context,dir,mode,code string)(string,error){
 	if err!=nil{return "",err}
 	return toolCommand(ctx,dir,p,append(flags,"-I","-X","utf8","-c",pythonCheckScript,mode),code)
 }
+// javac names the missing symbol only in the lines below "cannot find symbol".
+func javaSymbol(message string,rest []string)string{
+	if message!="cannot find symbol"{return ""}
+	symbol,kind:="",""
+	for i,s:=range rest{
+		if i>5||compilerDiag.MatchString(s){break}
+		s=strings.TrimSpace(s)
+		if t,ok:=strings.CutPrefix(s,"symbol:");ok{symbol=": "+strings.Join(strings.Fields(t)," ")}
+		if k:=strings.Index(s," of type ");strings.HasPrefix(s,"location:")&&k>=0{kind=" ["+s[k+9:]+"]"}
+	}
+	if symbol==""{return ""}
+	return symbol+kind
+}
 var compilerDiag=regexp.MustCompile("^(.+?):([0-9]+):(?:([0-9]+):)?\\s*(fatal error|error|warning):\\s*(.*)$")
 func parseDiagnostics(out,name string)[]diagnostic{
 	d:=[]diagnostic{}
@@ -87,7 +100,7 @@ func parseDiagnostics(out,name string)[]diagnostic{
 			}
 		}
 		severity:="error";if m[4]=="warning"{severity="warning"}
-		d=append(d,diagnostic{Line:line,Column:col,Severity:severity,Message:m[5],Unit:unit})
+		d=append(d,diagnostic{Line:line,Column:col,Severity:severity,Message:m[5]+javaSymbol(m[5],lines[i+1:]),Unit:unit})
 		if len(d)>=100{break}
 	}
 	return d
