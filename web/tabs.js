@@ -13,9 +13,9 @@ function unique(name,taken){
 const fresh=(lang,taken=[])=>unique(names[lang].join(""),taken);
 // What the settings hold: {at, list:[{name,text,file,saved}]}. The text that is
 // in the file is only known while it is unchanged.
-function pack(row){return {at:row.at,list:row.list.map(t=>({name:t.name,text:t.text,file:!!t.file,saved:!!t.file&&t.file.text===t.text}))}}
+function pack(row){return {at:row.at,list:row.list.map(t=>({name:t.name,text:t.text,file:!!t.file,saved:!!t.file&&t.file.text===t.text,...(t.answers?.length?{answers:t.answers}:{})}))}}
 function unpack(lang,stored,draft){
- const list=(stored?.list||[]).slice(0,LIMIT).map(t=>({name:t.name||fresh(lang),text:t.text||"",file:t.file?{handle:null,text:t.saved?t.text:null}:null}));
+ const list=(stored?.list||[]).slice(0,LIMIT).map(t=>({name:t.name||fresh(lang),text:t.text||"",file:t.file?{handle:null,text:t.saved?t.text:null}:null,...(t.answers?.length?{answers:t.answers}:{})}));
  if(!list.length)list.push({name:fresh(lang),text:draft,file:null});
  return {at:Math.max(0,Math.min(list.length-1,stored?.at||0)),list};
 }

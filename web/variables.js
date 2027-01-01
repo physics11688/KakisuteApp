@@ -34,7 +34,7 @@ if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 const panel=$("variables"),mark=$("stepLine"),slider=$("stepAt");
 // live: the line up to which an automatic run went, 0 after "変数を見る". quiet: nobody has moved yet,
 // so the editor, where someone is writing, stays as it is.
-let steps=[],at=0,code="",language="",owner=null,live=0,quiet=false,timer=0;
+let steps=[],at=0,code="",language="",owner=null,live=0,quiet=false,waiting=false,timer=0;
 const fresh=()=>lang===language&&(live?src.value.startsWith(code):src.value===code);
 function placeMark(){
  const line=steps[at]?.line;mark.hidden=panel.hidden||!line||!fresh()||quiet&&steps[at].kind!=="error";if(mark.hidden)return;
@@ -50,7 +50,7 @@ function go(to){
  at=Math.max(0,Math.min(steps.length-1,to));const step=steps[at];
  slider.value=at;slider.setAttribute("aria-valuetext",(at+1)+" / "+steps.length);$("stepCount").textContent=(at+1)+" / "+steps.length;
  $("stepFirst").disabled=$("stepBack").disabled=at===0;$("stepNext").disabled=$("stepLast").disabled=at===steps.length-1;
- const say=$("stepText");say.textContent=quiet&&step.kind!=="error"?"⚡ "+live+"行目まで動かしたあとの変数です。":fresh()?sentence(step):live?"書いているあいだは、前の結果を出しています。":"コードが変わりました。もう一度「変数を見る」を押すと、新しいコードの動きが見られます。";say.className=step.kind==="error"?"error":"";
+ const say=$("stepText");say.textContent=quiet&&step.kind!=="error"?(waiting?"⚡ 入力を待っているところの変数です。":"⚡ "+live+"行目まで動かしたあとの変数です。"):fresh()?sentence(step):live?"書いているあいだは、前の結果を出しています。":"コードが変わりました。もう一度「変数を見る」を押すと、新しいコードの動きが見られます。";say.className=step.kind==="error"?"error":"";
  const shown=$("stepOutput");shown.hidden=!step.out;shown.textContent=step.out?"表示された文字： "+step.out.replace(/\n$/,""):"";
  const body=$("stepTables");body.replaceChildren();
  // The function that is running comes first.
@@ -84,7 +84,7 @@ function show(text,ran,upTo=0){
  pause(); const next=parse(text);if(!next.length){hide();return false}
  // The line that only closes the cut program is not the writer's.
  if(upTo)while(next.length>1&&next.at(-1).line===upTo+1&&next.at(-1).kind!=="error")next.pop();
- steps=next;live=upTo;quiet=upTo>0;code=ran.code;language=ran.lang;owner=ran.tab;panel.hidden=currentTab()!==owner;if(panel.hidden)return true;slider.max=steps.length-1;
+ steps=next;live=upTo;waiting=!!ran.waiting;quiet=upTo>0;code=ran.code;language=ran.lang;owner=ran.tab;panel.hidden=currentTab()!==owner;if(panel.hidden)return true;slider.max=steps.length-1;
  // After a mistake, the place where it happened is what matters.
  const wrong=steps.findIndex(x=>x.kind==="error"),last=steps.at(-1).kind;
  go(wrong>=0&&(last==="error"||wrong===steps.length-1)?wrong:upTo?steps.length-1:0);return true;

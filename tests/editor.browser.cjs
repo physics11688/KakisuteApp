@@ -293,7 +293,11 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   await page.locator("#live").check();await write("total = 0\nfor i in range(4):\n    total += i\nprint('合計', total)\n");await page.keyboard.type("prin");
   await page.waitForFunction(()=>document.querySelector("#output").textContent==="合計 6\n");assert.match(await page.locator("#liveStatus").innerText(),/4行目まで/);
   assert.match(await page.locator("#variables").innerText(),/total\s+6/);assert.equal(await page.locator("#stepLine").isHidden(),true);assert.equal(await page.evaluate(()=>document.activeElement.id),"source");
-  await write("n = input()\n");await page.waitForFunction(()=>document.querySelector("#liveStatus").textContent.includes("キーボード"));
+  // An answer is asked for once, in the usual field, and used from then on.
+  await write("n = int(input('n? '))\nprint(n * 2)\n");await page.waitForFunction(()=>document.querySelector("#liveStatus").textContent.includes("入力待ち"));
+  await page.locator("#input").fill("21");await page.keyboard.press("Enter");await page.waitForFunction(()=>document.querySelector("#output").textContent==="n? 21\n42\n");assert.equal(await page.evaluate(()=>document.activeElement.id),"source");
+  await page.keyboard.type("print(n + 1)\n");await page.waitForFunction(()=>document.querySelector("#output").textContent==="n? 21\n42\n22\n");
+  await page.locator("#liveReset").click();await page.waitForFunction(()=>document.querySelector("#liveStatus").textContent.includes("入力待ち"));assert.equal(await page.locator("#liveReset").isHidden(),true);
   await write("print('ok')\n");await page.locator("#run").click();await page.waitForFunction(()=>/ok[\s\S]*(完了|>>>)/.test(document.querySelector("#output").textContent));
   if(await page.locator("#stop").isEnabled())await page.locator("#stop").click();await page.waitForFunction(()=>!document.querySelector("#run").disabled);
   await page.locator("#live").uncheck();

@@ -30,7 +30,11 @@ func (j *job) tracePython(ctx context.Context, dir, python string, flags []strin
 	}
 	j.log("▶ 変数を見る " + strings.Join(append([]string{name}, args...), " "))
 	path := filepath.Join(dir, name)
-	err = j.start(ctx, dir, python, append(append(flags, "-u", script, filepath.Join(tools, stepsFile), path), args...)...)
+	if flags, err = j.feed(tools, append(flags, "-u")); err != nil {
+		return err
+	}
+	err = j.start(ctx, dir, python, append(append(flags, script, filepath.Join(tools, stepsFile), path), args...)...)
+	j.readAsk(tools)
 	j.readSteps(tools)
 	return err
 }

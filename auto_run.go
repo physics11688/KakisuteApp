@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -13,7 +16,8 @@ import (
 // they cannot do any harm when nobody asked for it.
 
 type autoResult struct {
-	// done, timeout, unfinished (cannot run yet) or skipped (must not run by itself)
+	// done, timeout, ask (needs one more answer), unfinished (cannot run yet) or
+	// skipped (must not run by itself)
 	State       string       `json:"state"`
 	Reason      string       `json:"reason,omitempty"`
 	Output      string       `json:"output"`
@@ -27,7 +31,7 @@ type autoResult struct {
 var (
 	safePython = wordSet("__future__ abc array bisect calendar collections copy dataclasses datetime decimal enum fractions functools heapq itertools json math numbers operator pprint random re statistics string textwrap time types typing unicodedata numpy")
 	safeJava   = regexp.MustCompile(`^(?:static\s+)?java\.(?:util|math|text|time|lang)\.(?:[\w.]+|[\w.]*\*)$`)
-	safeGo     = wordSet("bytes cmp container/heap container/list container/ring errors fmt maps math math/big math/bits math/cmplx math/rand math/rand/v2 slices sort strconv strings sync time unicode unicode/utf8")
+	safeGo     = wordSet("bufio bytes cmp container/heap container/list container/ring errors fmt maps math math/big math/bits math/cmplx math/rand math/rand/v2 slices sort strconv strings sync time unicode unicode/utf8")
 
 	autoPyImport = regexp.MustCompile(`(?m)(?:^|[;:])[ \t]*(?:import[ \t]+([^\n;]+)|from[ \t]+([\w.]+)[ \t]+import)`)
 	autoPyCall   = regexp.MustCompile(`\b(?:open|exec|eval|compile|__import__|breakpoint|__builtins__|__loader__|__subclasses__)\b`)
@@ -51,10 +55,43 @@ func wordSet(s string) map[string]bool {
 	return r
 }
 
-const (
-	autoNeedsInput = "キーボードからの入力があるので、自動では動かしません。「▶ 実行」を押してください"
-	autoTouches    = "ファイルや通信などを使うかもしれないので、自動では動かしません。「▶ 実行」を押してください"
-)
+const autoTouches = "ファイルや通信などを使うかもしれないので、自動では動かしません。「▶ 実行」を押してください"
+
+//go:embed trace/feed.py
+var feedSource []byte
+
+const askFile = "kakisute-ask"
+
+// feed puts a small helper before a Python script: it gives the answers.
+func (j *job) feed(dir string, flags []string) ([]string, error) {
+	if j.answers == nil {
+		return flags, nil
+	}
+	path := filepath.Join(dir, "kakisute_feed.py")
+	return append(flags, path, filepath.Join(dir, askFile)), os.WriteFile(path, feedSource, 0600)
+}
+
+func (j *job) readAsk(dir string) {
+	if _, err := os.Stat(filepath.Join(dir, askFile)); err == nil {
+		j.asked = true
+	}
+}
+
+// asksInput tells whether a program reads the keyboard.
+func asksInput(lang, code string) bool {
+	switch lang {
+	case "py":
+		m, _ := maskPython(code)
+		return autoPyInput.MatchString(m)
+	case "c":
+		return autoCInput.MatchString(mask(code))
+	case "java":
+		return autoJavaIn.MatchString(mask(code))
+	case "go":
+		return autoGoInput.MatchString(mask(code))
+	}
+	return false
+}
 
 // autoRefusal says why a program must wait for the button, or "".
 func autoRefusal(lang, code string, files map[string]string) string {
@@ -81,22 +118,12 @@ func autoRefusal(lang, code string, files map[string]string) string {
 				}
 			}
 		}
-		if autoPyInput.MatchString(m) {
-			return autoNeedsInput
-		}
 	case "c":
-		m := mask(code)
-		if autoC.MatchString(m) {
+		if autoC.MatchString(mask(code)) {
 			return autoTouches
-		}
-		if autoCInput.MatchString(m) {
-			return autoNeedsInput
 		}
 	case "java":
 		m := mask(code)
-		if autoJavaIn.MatchString(m) {
-			return autoNeedsInput
-		}
 		for _, x := range autoImport.FindAllStringSubmatch(m, -1) {
 			if !safeJava.MatchString(strings.TrimSpace(x[1])) {
 				return autoTouches
@@ -106,9 +133,6 @@ func autoRefusal(lang, code string, files map[string]string) string {
 			return autoTouches
 		}
 	case "go":
-		if autoGoInput.MatchString(mask(code)) {
-			return autoNeedsInput
-		}
 		names := autoGoOne.FindAllStringSubmatch(code, -1)
 		for _, block := range autoGoMany.FindAllStringSubmatch(code, -1) {
 			names = append(names, autoGoName.FindAllStringSubmatch(block[1], -1)...)
@@ -161,13 +185,28 @@ func (a *app) autoRun(w http.ResponseWriter, r *http.Request, q request) {
 		defer context.AfterFunc(a.runContext, cancel)()
 	}
 	j := &job{cancel: cancel, errorLog: &job{}, engine: "pycc", files: q.Files, tracing: q.Lang == "py" || q.Lang == "c"}
+	asks := asksInput(q.Lang, code)
+	for _, text := range q.Files {
+		asks = asks || q.Lang == "py" && asksInput("py", text)
+	}
+	if asks {
+		j.answers = append([]string{}, q.Answers...)
+	}
 	j.run(ctx, q.Lang, code, args, false)
 	late := ctx.Err() == context.DeadlineExceeded
 	out, _ := j.snapshot()
 	s := autoResult{State: "done", Output: out, Steps: j.steps, Diagnostics: j.diagnostics}
 	s.Stderr, s.Failure = j.errorSnapshot()
 	broken := s.Failure != "" && (j.tracing && s.Steps == "" || strings.Contains(out, "error: compilation failed") || strings.Contains(out, "# command-line-arguments"))
+	if asks && strings.Contains(s.Stderr, "java.util.NoSuchElementException") {
+		j.asked = true
+	}
 	switch {
+	case j.asked:
+		s.State, s.Stderr, s.Failure, s.Diagnostics = "ask", "", "", nil
+		if q.Lang == "java" { // what the program said before it asked
+			s.Output, _, _ = strings.Cut(s.Output, "Exception in thread")
+		}
 	case late:
 		s.State = "timeout"
 	case s.Failure != "" && s.Stderr == "" && len(s.Diagnostics) == 0 && s.Steps == "":

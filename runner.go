@@ -113,6 +113,8 @@ type job struct{
  diagnostics []diagnostic // from pycc
  files map[string]string // other tabs that a Python program imports
  tracing bool // record the variables line by line
+ answers []string // 自動実行: what to answer; nil when someone is at the keyboard
+ asked bool // the answers were not enough
  steps string // the record: one JSON object a line
  done bool
  cancel context.CancelFunc
@@ -160,6 +162,14 @@ func(j *job) start(ctx context.Context,dir,name string,args ...string)error{
  defer in.Close()
  if err=cmd.Start();err!=nil{return err}
  j.mu.Lock();j.input=in;j.mu.Unlock()
+ if j.answers!=nil{
+  go func(){
+   for _,s:=range j.answers{if _,e:=io.WriteString(in,s+"\n");e!=nil{return}}
+   if b:=filepath.Base(name);b!="program"&&b!="program.exe"{in.Close();return}
+   // A compiled program does not tell that it is waiting: it just stays.
+   select{case <-ctx.Done():case <-time.After(2500*time.Millisecond):j.mu.Lock();j.asked=true;j.mu.Unlock();j.cancel()}
+  }()
+ }
  err=cmd.Wait()
  if e:=stdout.Flush();err==nil&&e!=nil{err=e}
  if e:=stderr.Flush();err==nil&&e!=nil{err=e}

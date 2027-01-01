@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -51,10 +52,37 @@ func TestAutoRun(t *testing.T) {
 	}
 }
 
+func TestAutoRunAnswers(t *testing.T) {
+	if !hasPython() {
+		t.Skip("python is not installed")
+	}
+	c := "#include <stdio.h>\nint main(void) {\n    int a, b;\n    printf(\"a? \");\n    scanf(\"%d\", &a);\n    printf(\"b? \");\n    scanf(\"%d\", &b);\n    printf(\"%d\\n\", a + b);\n\n    return 0;\n}\n"
+	java := "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner s = new Scanner(System.in);\n        System.out.print(\"a? \");\n        int a = s.nextInt();\n        int b = s.nextInt();\n        System.out.println(a + b);\n\n    }\n}\n"
+	golang := "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tvar a, b int\n\tfmt.Print(\"a? \")\n\tfmt.Scan(&a)\n\tfmt.Scan(&b)\n\tfmt.Println(a + b)\n\n}\n"
+	for _, x := range []struct {
+		lang, code string
+		line       int
+		echo       bool
+	}{{"py", "a = int(input('a? '))\nb = int(input('b? '))\nprint(a + b)\n\n", 3, true}, {"c", c, 8, true}, {"java", java, 8, false}, {"go", golang, 10, false}} {
+		if x.lang == "java" && exec.Command("java", "--version").Run() != nil || x.lang == "go" && arduinoEdition {
+			continue
+		}
+		for n, answers := range [][]string{nil, {"3"}, {"3", "4"}} {
+			s := auto(t, request{Lang: x.lang, Code: x.code, Line: x.line, Answers: answers})
+			if want := map[bool]string{true: "done", false: "ask"}[n == 2]; s.State != want || !strings.Contains(s.Output, "a? ") || s.Failure != "" {
+				t.Fatalf("%s %d %+v", x.lang, n, s)
+			}
+			if n == 2 && !strings.Contains(s.Output, "7\n") || x.echo && n > 0 && !strings.Contains(s.Output, "a? 3\n") {
+				t.Fatalf("%s %+v", x.lang, s)
+			}
+		}
+	}
+}
+
 func TestAutoRunWaitsForTheButton(t *testing.T) {
 	for _, x := range []struct{ lang, code, want string }{
 		{"py", "import math, random as r\nfrom collections import deque\n# open('x')\ns = 'import os'\nprint(s)\n", ""},
-		{"py", "n = int(input('?'))\n", autoNeedsInput},
+		{"py", "n = int(input('?'))\n", ""},
 		{"py", "import os\n", autoTouches},
 		{"py", "import math, shutil\n", autoTouches},
 		{"py", "x = 1; import os\n", autoTouches},
@@ -64,16 +92,16 @@ func TestAutoRunWaitsForTheButton(t *testing.T) {
 		{"py", "import util\n", autoTouches},
 		{"c", "int main(void){ int removed = 1; /* remove( */ }", ""},
 		{"c", "int main(void){ remove(\"a\"); }", autoTouches},
-		{"c", "int main(void){ int a; scanf(\"%d\", &a); }", autoNeedsInput},
+		{"c", "int main(void){ int a; scanf(\"%d\", &a); }", ""},
 		{"java", "import java.util.*;\nimport static java.lang.Math.max;\nclass A { String s = \"File\"; }", ""},
-		{"java", "import java.util.Scanner;\nclass A { Object o = new Scanner(System.in); }", autoNeedsInput},
+		{"java", "import java.util.Scanner;\nclass A { Object o = new Scanner(System.in); }", ""},
 		{"java", "import java.nio.file.*;\nclass A { }", autoTouches},
 		{"java", "class A { Object o = new java.io.File(\"a\"); }", autoTouches},
 		{"java", "class A { void f() throws Exception { Runtime.getRuntime(); } }", autoTouches},
 		{"go", "package main\nimport (\n \"fmt\"\n m \"math/rand\"\n)\n", ""},
 		{"go", "package main\nimport \"os\"\n", autoTouches},
 		{"go", "package main\nimport \"fmt\"\nimport (\n \"net/http\"\n)\n", autoTouches},
-		{"go", "package main\nimport \"fmt\"\nfunc main() { var n int; fmt.Scan(&n) }\n", autoNeedsInput},
+		{"go", "package main\nimport \"fmt\"\nfunc main() { var n int; fmt.Scan(&n) }\n", ""},
 	} {
 		if got := autoRefusal(x.lang, x.code, nil); got != x.want {
 			t.Errorf("%s %q: %q", x.lang, x.code, got)

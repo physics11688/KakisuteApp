@@ -41,6 +41,7 @@ type request struct {
  Engine string `json:"engine"`
  Setup *boardSetup `json:"setup"`
  Files map[string]string `json:"files"`
+ Answers []string `json:"answers"`
 }
 // The open files of a language; see web/tabs.js.
 type tabRow struct{
@@ -52,6 +53,7 @@ type tabFile struct{
  Text string `json:"text"`
  File bool `json:"file"`
  Saved bool `json:"saved"`
+ Answers []string `json:"answers,omitempty"`
 }
 type settings struct{
  Lang string `json:"lang"`
