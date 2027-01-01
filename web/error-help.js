@@ -100,15 +100,16 @@
   for(const [pattern,fn] of rules){const m=s.match(pattern);if(m)return fn(m)}
   return "";
  }
- function runtimeHints(stderr,failure="",lang=""){
+ // files: names of other tabs that the program imports.
+ function runtimeHints(stderr,failure="",lang="",files=[]){
   const hints=[],seen=new Set();
   const add=(original,line=0,severity="error")=>{
    const jp=explain(original,lang)||(severity==="warning"?"注意が必要な書き方が見つかりました。実行できる場合でも、意図した処理になるか確認しましょう。詳しくは原文を確認してください。":"個別の日本語解説は未登録です。原文と指摘された行を確認しましょう。");
    const key=severity+"\u0000"+line+"\u0000"+original;
    if(seen.has(key))return;
-   seen.add(key);hints.push({original,jp,line,severity});
+   seen.add(key);hints.push({original,jp,line,severity,...(pythonFile&&line&&line===pythonLine&&{file:pythonFile})});
   };
-  let pythonLine=0;
+  let pythonLine=0,pythonFile="";
   const all=String(stderr||"").split(/\r?\n/);
   // The first line of the learner's own file below an exception or panic.
   const place=i=>{for(const s of all.slice(i+1,i+40)){const m=lang==="java"?s.match(/^\s*at (?!java|jdk|sun)[\w$.<>]+\((?:\w+\.java):(\d+)\)/):s.match(/Kakisute_code\.go:(\d+)/);if(m)return Number(m[1])}return 0};
@@ -122,7 +123,7 @@
    if(/^panic:\s*/.test(line)){add(line,place(index));continue}
    const frame=line.match(/^File ".*", line (\d+)/);
    // The last place in the learner's own file, not inside a library.
-   if(frame){if(/Kakisute_code\.py"/.test(line)||!/[\\/](?:lib|Lib|python[\d.]*)[\\/]|<frozen/.test(line))pythonLine=Number(frame[1]);continue}
+   if(frame){if(/Kakisute_code\.py"/.test(line)||!/[\\/](?:lib|Lib|python[\d.]*)[\\/]|<frozen/.test(line)){pythonLine=Number(frame[1]);const name=line.match(/([^\\/"]+)", line/)?.[1];pythonFile=files.includes(name)?name:""}continue}
    const pyWarn=line.match(/^.+?:(\d+):\s*([\w.]*Warning:\s*.+)$/);
    if(pyWarn){add(pyWarn[2],Number(pyWarn[1]),"warning");continue}
    if(/^(?:[\w.]*Warning):\s*/.test(line)){add(line,pythonLine,"warning");continue}

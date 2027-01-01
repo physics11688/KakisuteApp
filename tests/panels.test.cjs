@@ -12,3 +12,18 @@ test("file names",()=>{
  assert.equal(F.suggest("java","public class Hello {}"),"Hello.java");assert.equal(F.suggest("py",""),"program.py");assert.equal(F.suggest("uno",""),"main.py");assert.equal(F.suggest("c","","kadai.c"),"kadai.c");
  assert.equal(F.clean(" 課題1 ","py"),"課題1.py");assert.equal(F.clean("a/b:c.c","c"),"a_b_c.c");assert.equal(F.clean("  ","c"),"");
 });
+const T=require("../web/tabs.js");
+test("tabs keep their names apart and survive a restart",()=>{
+ assert.equal(T.fresh("py",["Program.py","program2.py"]),"program3.py");assert.equal(T.unique("a.b.c",["a.b.c"]),"a.b2.c");
+ // Settings from before there were tabs.
+ assert.deepEqual(T.unpack("c",undefined,"old"),{at:0,list:[{name:"program.c",text:"old",file:null}]});
+ const row={at:1,list:[{name:"a.py",text:"1",file:{handle:{},text:"1"}},{name:"b.py",text:"2",file:{handle:null,text:"1"}},{name:"c.py",text:"3",file:null}]};
+ const back=T.unpack("py",JSON.parse(JSON.stringify(T.pack(row))),"");
+ assert.equal(back.at,1);assert.deepEqual(back.list.map(t=>t.file&&t.file.text===t.text),[true,false,null]);
+});
+test("a program brings the tabs it imports",()=>{
+ const row=(...texts)=>({at:0,list:texts.map(([name,text])=>({name,text}))});
+ const all=row(["program.py","import random, util as u\nfrom shape import area\n"],["util.py","import deep.x"],["shape.py","import program"],["deep.py","import util"],["random.py","x"],["other.py","y"]);
+ assert.deepEqual(Object.keys(T.imported(all)).sort(),["deep.py","shape.py","util.py"]);
+ assert.deepEqual(T.imported(row(["program.py","# import util\nprint('import util')"],["util.py","x"])),{});
+});

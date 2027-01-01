@@ -32,7 +32,7 @@ function compare(step,previous){
 const api={parse,sentence,compare};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 const panel=$("variables"),mark=$("stepLine"),slider=$("stepAt");
-let steps=[],at=0,code="",language="";
+let steps=[],at=0,code="",language="",owner=null;
 const fresh=()=>lang===language&&src.value===code;
 function placeMark(){
  const line=steps[at]?.line;mark.hidden=panel.hidden||!line||!fresh();if(mark.hidden)return;
@@ -71,7 +71,7 @@ function go(to){
 function hide(){panel.hidden=true;steps=[];mark.hidden=true}
 function show(text,ran){
  const next=parse(text);if(!next.length){hide();return false}
- steps=next;code=ran.code;language=ran.lang;panel.hidden=lang!==language;if(panel.hidden)return true;slider.max=steps.length-1;
+ steps=next;code=ran.code;language=ran.lang;owner=ran.tab;panel.hidden=currentTab()!==owner;if(panel.hidden)return true;slider.max=steps.length-1;
  // After a mistake, the place where it happened is what matters.
  const wrong=steps.findIndex(x=>x.kind==="error"),last=steps.at(-1).kind;
  go(wrong>=0&&(last==="error"||wrong===steps.length-1)?wrong:0);return true;
@@ -80,6 +80,6 @@ $("stepFirst").onclick=()=>go(0);$("stepBack").onclick=()=>go(at-1);$("stepNext"
 $("stepClose").onclick=hide;slider.oninput=()=>go(Number(slider.value));
 $("trace").onclick=()=>run(false,false,true);
 src.addEventListener("scroll",placeMark);src.addEventListener("input",()=>{if(!panel.hidden)go(at)});window.addEventListener("resize",placeMark);
-root.KakisuteVariables={...api,show,hide,// Another language's tab has its own program.
- refresh:()=>{panel.hidden=!steps.length||lang!==language;mark.hidden=true;if(!panel.hidden)go(at)}};
+root.KakisuteVariables={...api,show,hide,// Another tab has its own program.
+ refresh:()=>{panel.hidden=!steps.length||currentTab()!==owner;mark.hidden=true;if(!panel.hidden)go(at)}};
 })(globalThis);

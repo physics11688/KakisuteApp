@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -48,4 +50,19 @@ func (j *job) readSteps(dir string) {
 	j.mu.Lock()
 	j.steps = s
 	j.mu.Unlock()
+}
+
+var moduleFile = regexp.MustCompile(`^[\pL_][\pL\pN_]*\.py$`)
+
+// writeModules puts the other tabs beside the program, so that it can import them.
+func writeModules(dir, program string, files map[string]string) error {
+	for name, code := range files {
+		if !moduleFile.MatchString(name) || strings.EqualFold(name, program) {
+			return errors.New("importできないファイル名です: " + name)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(code), 0600); err != nil {
+			return err
+		}
+	}
+	return nil
 }

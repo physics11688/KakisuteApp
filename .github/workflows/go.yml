@@ -51,6 +51,8 @@ jobs:
       - run: node --test tests/samples.test.cjs
       - run: node --check web/drawing.js
       - run: node --check web/variables.js
+      - run: node --check web/tabs.js
+      - run: node --check web/tab-bar.js
       - run: node --check web/files.js
       - run: node --check web/guide.js
       - run: node --test tests/panels.test.cjs

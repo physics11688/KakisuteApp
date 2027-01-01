@@ -81,3 +81,22 @@ func TestVariablesAfterAMistakeOrStop(t *testing.T) {
 		t.Fatal(steps)
 	}
 }
+
+func TestOtherTabsCanBeImported(t *testing.T) {
+	if !hasPython() {
+		t.Skip("python is not installed")
+	}
+	for _, tracing := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		j := &job{cancel: cancel, errorLog: &job{}, tracing: tracing, files: map[string]string{"util.py": "def f():\n    return 42\n"}}
+		j.run(ctx, "py", "import util\nprint(util.f())\n", nil, false)
+		if out, _ := j.snapshot(); !strings.Contains(out, "42") {
+			t.Fatal(tracing, out)
+		}
+	}
+	for _, name := range []string{"../x.py", "a/b.py", "x.txt", "Kakisute_code.py"} {
+		if writeModules(t.TempDir(), "Kakisute_code.py", map[string]string{name: ""}) == nil {
+			t.Fatal(name)
+		}
+	}
+}

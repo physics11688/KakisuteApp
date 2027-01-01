@@ -36,5 +36,5 @@ func TestThemeAssets(t *testing.T){
  for _,v:=range []string{"dark","ocean","sakura-night","forest","blackboard","light","sakura","mint","sky","paper"}{
   if !strings.Contains(string(css),"html[data-theme=\""+v+"\"]")||!strings.Contains(string(html),"value=\""+v+"\""){t.Fatal("missing theme",v)}
  }
- if !strings.Contains(string(js),"applyTheme(x.settings.theme)")||strings.Count(string(js),"theme:$(\"theme\").value")!=2{t.Fatal("theme persistence not wired")}
+ if !strings.Contains(string(js),"applyTheme(x.settings.theme)")||strings.Count(string(js),"theme:$(\"theme\").value")!=1||strings.Count(string(js),"settingsNow()")!=3{t.Fatal("theme persistence not wired")}
 }

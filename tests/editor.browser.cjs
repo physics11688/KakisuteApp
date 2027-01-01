@@ -292,13 +292,35 @@ test("editor undo and redo in Chromium", {timeout:60000},async()=>{
   page.removeAllListeners("dialog");page.once("dialog",d=>d.accept("課題1"));
   const [download]=await Promise.all([page.waitForEvent("download"),page.keyboard.press("Control+s")]);
   assert.equal(download.suggestedFilename(),"課題1.py");assert.equal(fs.readFileSync(await download.path(),"utf8"),"print('ほぞん')\n");
-  assert.equal(await page.locator("#fileName").innerText(),"📄 課題1.py");
-  await source.press("Control+End");await page.keyboard.insertText("#");assert.match(await page.locator("#fileName").innerText(),/未保存/);
-  await page.evaluate(()=>{window.disk={text:"x = 3\n",writes:0};const handle={name:"kadai.py",getFile:async()=>new File([disk.text],"kadai.py"),createWritable:async()=>({write:async t=>{disk.text=t},close:async()=>{disk.writes++}})};
+  assert.equal(await page.locator(".tab.on .tab-name").innerText(),"課題1.py");
+  await source.press("Control+End");await page.keyboard.insertText("#");assert.match(await page.locator(".tab.on .tab-name").innerText(),/●/);
+  await page.evaluate(()=>{window.disk={text:"x = 3\n",writes:0};const handle={name:"kadai.py",isSameEntry:async o=>o===handle,getFile:async()=>new File([disk.text],"kadai.py"),createWritable:async()=>({write:async t=>{disk.text=t},close:async()=>{disk.writes++}})};
    window.showOpenFilePicker=async()=>[handle];window.showSaveFilePicker=async()=>{throw new DOMException("","AbortError")}});
   await page.keyboard.press("Control+o");await page.waitForFunction(()=>document.querySelector("#source").value==="x = 3\n");
   await source.press("Control+End");await page.keyboard.insertText("y = 4\n");await page.locator("#saveFile").click();
-  await page.waitForFunction(()=>disk.writes===1);assert.equal(await page.evaluate(()=>disk.text),"x = 3\ny = 4\n");assert.equal(await page.locator("#fileName").innerText(),"📄 kadai.py");
+  await page.waitForFunction(()=>disk.writes===1);assert.equal(await page.evaluate(()=>disk.text),"x = 3\ny = 4\n");assert.equal(await page.locator(".tab.on .tab-name").innerText(),"kadai.py");
+  // Tabs: the opened file came beside the other one, and is not opened twice.
+  const names=()=>page.locator(".tab-name").allInnerTexts();
+  const before2=(await names()).length;assert.ok(before2>=2);
+  await page.keyboard.press("Control+o");await page.waitForFunction(()=>document.querySelector("#message").textContent.includes("開いています"));assert.equal((await names()).length,before2);
+  await page.locator("#tabNew").click();assert.equal(await source.inputValue(),"");
+  page.once("dialog",d=>d.accept("util"));await page.locator(".tab.on .tab-name").dblclick();assert.equal(await page.locator(".tab.on .tab-name").innerText(),"util.py");
+  await source.focus();await page.keyboard.insertText("def twice(x):\n    return x * 2\n");
+  await page.locator(".tab-name",{hasText:"kadai.py"}).click();assert.equal(await source.inputValue(),"x = 3\ny = 4\n");
+  // Undo belongs to the tab.
+  await source.press("Control+z");assert.equal(await source.inputValue(),"x = 3\n");await source.press("Control+y");
+  await page.locator("#interactive").uncheck();
+  await write("from util import twice\nprint('ANS', twice(21))\n");await page.locator("#run").click();await page.waitForFunction(()=>document.querySelector("#output").textContent.includes("ANS 42"));
+  await page.waitForFunction(()=>!document.querySelector("#run").disabled);
+  await write("from util import twice\nprint(twice(None))\n");await page.locator("#run").click();await page.waitForFunction(()=>/util\.py の2行目/.test(document.querySelector("#runHelpBody").textContent));
+  await page.waitForFunction(()=>!document.querySelector("#run").disabled);
+  // Everything is there after a restart of the page.
+  const open=await names();await page.waitForTimeout(700);await page.reload();await page.waitForFunction(()=>document.querySelector("#source").value.includes("twice(None)"));
+  assert.deepEqual(await names(),open);
+  page.once("dialog",d=>d.dismiss());await page.locator('[aria-label="util.py を閉じる"]').click();assert.deepEqual(await names(),open);
+  page.once("dialog",d=>d.accept());await page.locator('[aria-label="util.py を閉じる"]').click();assert.deepEqual(await names(),open.filter(x=>x!=="util.py"));assert.match(await source.inputValue(),/twice\(None\)/);
+  page.on("dialog",d=>d.accept());while((await names()).length>1)await page.locator(".tab.on .tab-close").click();
+  await page.locator(".tab.on .tab-close").click();assert.deepEqual(await names(),["program.py"]);
   assert.deepEqual(errors,[]);
  }finally{
   if(browser)await browser.close();

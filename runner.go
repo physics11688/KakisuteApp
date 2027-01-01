@@ -104,6 +104,7 @@ type job struct{
  failure string
  engine string // for C: auto, gcc or pycc
  diagnostics []diagnostic // from pycc
+ files map[string]string // other tabs that a Python program imports
  tracing bool // record the variables line by line
  steps string // the record: one JSON object a line
  done bool
@@ -177,6 +178,7 @@ func(j *job) run(ctx context.Context,lang,code string,args []string,interactive 
  if err=os.WriteFile(path,[]byte(code),0600);err!=nil{j.log(err.Error());return}
  switch lang{
  case "py":
+  if err=writeModules(dir,name,j.files);err!=nil{break}
   var p string;var flags []string;p,flags,err=pythonCommand()
   if err==nil&&j.tracing{err=j.tracePython(ctx,dir,p,flags,name,args);break}
   if err==nil{flags=append(flags,"-u");if interactive{flags=append(flags,"-i")};flags=append(flags,path);err=j.command(ctx,dir,p,append(flags,args...)...)}
